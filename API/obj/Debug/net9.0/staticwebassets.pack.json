@@ -1,0 +1,41 @@
+{
+  "Files": [
+    {
+      "Id": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html",
+      "PackagePath": "staticwebassets/email/EmployeeAcceptance.html"
+    },
+    {
+      "Id": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html",
+      "PackagePath": "staticwebassets/email/PasswordSetup.html"
+    },
+    {
+      "Id": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html",
+      "PackagePath": "staticwebassets/email/RegistrationEmail.html"
+    },
+    {
+      "Id": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/images/entrance-logo.png",
+      "PackagePath": "staticwebassets/images/entrance-logo.png"
+    },
+    {
+      "Id": "obj/Debug/net9.0/staticwebassets/msbuild.API.Microsoft.AspNetCore.StaticWebAssetEndpoints.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssetEndpoints.props"
+    },
+    {
+      "Id": "obj/Debug/net9.0/staticwebassets/msbuild.API.Microsoft.AspNetCore.StaticWebAssets.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssets.props"
+    },
+    {
+      "Id": "obj/Debug/net9.0/staticwebassets/msbuild.build.API.props",
+      "PackagePath": "build\\API.props"
+    },
+    {
+      "Id": "obj/Debug/net9.0/staticwebassets/msbuild.buildMultiTargeting.API.props",
+      "PackagePath": "buildMultiTargeting\\API.props"
+    },
+    {
+      "Id": "obj/Debug/net9.0/staticwebassets/msbuild.buildTransitive.API.props",
+      "PackagePath": "buildTransitive\\API.props"
+    }
+  ],
+  "ElementsToRemove": []
+}

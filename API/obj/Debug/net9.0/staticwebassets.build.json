@@ -1,0 +1,1145 @@
+{
+  "Version": 1,
+  "Hash": "40vUNqAxhYhgaHzqnlzqWWVN68oNdc013ge4+ZZF6L4=",
+  "Source": "API",
+  "BasePath": "_content/API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [
+    {
+      "Name": "API/wwwroot",
+      "Source": "API",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/",
+      "BasePath": "_content/API",
+      "Pattern": "**"
+    }
+  ],
+  "Assets": [
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/9jtapcwjeh-i3ldya835f.gz",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/RegistrationEmail#[.{fingerprint=i3ldya835f}]?.html.gz",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Alternative",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html",
+      "AssetTraitName": "Content-Encoding",
+      "AssetTraitValue": "gzip",
+      "Fingerprint": "ttul3x1juw",
+      "Integrity": "r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/sw8m6dpao2-ltothb2jn7.gz",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/PasswordSetup#[.{fingerprint=ltothb2jn7}]?.html.gz",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Alternative",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html",
+      "AssetTraitName": "Content-Encoding",
+      "AssetTraitValue": "gzip",
+      "Fingerprint": "cpymy4qcyh",
+      "Integrity": "0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/v858mn6twe-ctj7sjv4ox.gz",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/EmployeeAcceptance#[.{fingerprint=ctj7sjv4ox}]?.html.gz",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Alternative",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html",
+      "AssetTraitName": "Content-Encoding",
+      "AssetTraitValue": "gzip",
+      "Fingerprint": "smv7663pm8",
+      "Integrity": "5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/EmployeeAcceptance#[.{fingerprint}]?.html",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "Fingerprint": "ctj7sjv4ox",
+      "Integrity": "EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot/email/EmployeeAcceptance.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/PasswordSetup#[.{fingerprint}]?.html",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "Fingerprint": "ltothb2jn7",
+      "Integrity": "6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot/email/PasswordSetup.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/",
+      "BasePath": "_content/API",
+      "RelativePath": "email/RegistrationEmail#[.{fingerprint}]?.html",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "Fingerprint": "i3ldya835f",
+      "Integrity": "DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI=",
+      "CopyToOutputDirectory": "PreserveNewest",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot/email/RegistrationEmail.html"
+    },
+    {
+      "Identity": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/images/entrance-logo.png",
+      "SourceId": "API",
+      "SourceType": "Discovered",
+      "ContentRoot": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/",
+      "BasePath": "_content/API",
+      "RelativePath": "images/entrance-logo#[.{fingerprint}]?.png",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "Fingerprint": "4jkl6ts60a",
+      "Integrity": "0Aovr6iQHZnp9o+vusu2U23j5zNXMkD0F7zgm3lA7Ws=",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot/images/entrance-logo.png"
+    }
+  ],
+  "Endpoints": [
+    {
+      "Route": "email/EmployeeAcceptance.ctj7sjv4ox.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/v858mn6twe-ctj7sjv4ox.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000764525994"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1307"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ctj7sjv4ox"
+        },
+        {
+          "Name": "label",
+          "Value": "email/EmployeeAcceptance.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k="
+        }
+      ]
+    },
+    {
+      "Route": "email/EmployeeAcceptance.ctj7sjv4ox.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "6424"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ctj7sjv4ox"
+        },
+        {
+          "Name": "label",
+          "Value": "email/EmployeeAcceptance.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k="
+        }
+      ]
+    },
+    {
+      "Route": "email/EmployeeAcceptance.ctj7sjv4ox.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/v858mn6twe-ctj7sjv4ox.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1307"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ctj7sjv4ox"
+        },
+        {
+          "Name": "label",
+          "Value": "email/EmployeeAcceptance.html.gz"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE="
+        }
+      ]
+    },
+    {
+      "Route": "email/EmployeeAcceptance.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/v858mn6twe-ctj7sjv4ox.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000764525994"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1307"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k="
+        }
+      ]
+    },
+    {
+      "Route": "email/EmployeeAcceptance.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/EmployeeAcceptance.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "6424"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU+vjAryo4k="
+        }
+      ]
+    },
+    {
+      "Route": "email/EmployeeAcceptance.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/v858mn6twe-ctj7sjv4ox.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1307"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-5KmGxpUN2P8uSCK+FejTm80fsbnkAxP/DYz5TCoEHcE="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/sw8m6dpao2-ltothb2jn7.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000729927007"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1369"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "4519"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/sw8m6dpao2-ltothb2jn7.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1369"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.ltothb2jn7.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/sw8m6dpao2-ltothb2jn7.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000729927007"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1369"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ltothb2jn7"
+        },
+        {
+          "Name": "label",
+          "Value": "email/PasswordSetup.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.ltothb2jn7.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/PasswordSetup.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "4519"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ltothb2jn7"
+        },
+        {
+          "Name": "label",
+          "Value": "email/PasswordSetup.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="
+        }
+      ]
+    },
+    {
+      "Route": "email/PasswordSetup.ltothb2jn7.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/sw8m6dpao2-ltothb2jn7.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1369"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "ltothb2jn7"
+        },
+        {
+          "Name": "label",
+          "Value": "email/PasswordSetup.html.gz"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-0BTlcl0xSH/KJyidDG2YWMZzLvOHILNzfx4eeMx/ZJA="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/9jtapcwjeh-i3ldya835f.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000514138817"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1944"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "10811"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/9jtapcwjeh-i3ldya835f.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1944"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "no-cache"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.i3ldya835f.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/9jtapcwjeh-i3ldya835f.gz",
+      "Selectors": [
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip",
+          "Quality": "0.000514138817"
+        }
+      ],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1944"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "W/\"DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI=\""
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "i3ldya835f"
+        },
+        {
+          "Name": "label",
+          "Value": "email/RegistrationEmail.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.i3ldya835f.html",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/email/RegistrationEmail.html",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "10811"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "i3ldya835f"
+        },
+        {
+          "Name": "label",
+          "Value": "email/RegistrationEmail.html"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-DrbfsPniy8BZbWGH+mDrJ4/WHDzfN9c6VNGoUwLrGzI="
+        }
+      ]
+    },
+    {
+      "Route": "email/RegistrationEmail.i3ldya835f.html.gz",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/obj/Debug/net9.0/compressed/9jtapcwjeh-i3ldya835f.gz",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "1944"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "text/html"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        },
+        {
+          "Name": "Content-Encoding",
+          "Value": "gzip"
+        },
+        {
+          "Name": "Vary",
+          "Value": "Content-Encoding"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "i3ldya835f"
+        },
+        {
+          "Name": "label",
+          "Value": "email/RegistrationEmail.html.gz"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-r5kYMkHodhvZ4S8wQNuoKHrB7InLIZcngRYP3uElxtw="
+        }
+      ]
+    },
+    {
+      "Route": "images/entrance-logo.4jkl6ts60a.png",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/images/entrance-logo.png",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "8098"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "image/png"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0Aovr6iQHZnp9o+vusu2U23j5zNXMkD0F7zgm3lA7Ws=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=31536000, immutable"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "fingerprint",
+          "Value": "4jkl6ts60a"
+        },
+        {
+          "Name": "label",
+          "Value": "images/entrance-logo.png"
+        },
+        {
+          "Name": "integrity",
+          "Value": "sha256-0Aovr6iQHZnp9o+vusu2U23j5zNXMkD0F7zgm3lA7Ws="
+        }
+      ]
+    },
+    {
+      "Route": "images/entrance-logo.png",
+      "AssetFile": "/Users/kwekudosey/Documents/GitHub/oryx-backend/API/wwwroot/images/entrance-logo.png",
+      "Selectors": [],
+      "ResponseHeaders": [
+        {
+          "Name": "Accept-Ranges",
+          "Value": "bytes"
+        },
+        {
+          "Name": "Content-Length",
+          "Value": "8098"
+        },
+        {
+          "Name": "Content-Type",
+          "Value": "image/png"
+        },
+        {
+          "Name": "ETag",
+          "Value": "\"0Aovr6iQHZnp9o+vusu2U23j5zNXMkD0F7zgm3lA7Ws=\""
+        },
+        {
+          "Name": "Last-Modified",
+          "Value": "Tue, 02 Sep 2025 21:26:48 GMT"
+        },
+        {
+          "Name": "Cache-Control",
+          "Value": "max-age=3600, must-revalidate"
+        }
+      ],
+      "EndpointProperties": [
+        {
+          "Name": "integrity",
+          "Value": "sha256-0Aovr6iQHZnp9o+vusu2U23j5zNXMkD0F7zgm3lA7Ws="
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+﻿<Project>
+  <ItemGroup>
+    <StaticWebAssetEndpoint Include="_content/API/email/EmployeeAcceptance.ctj7sjv4ox.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\EmployeeAcceptance.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"fingerprint","Value":"ctj7sjv4ox"},{"Name":"integrity","Value":"sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU\u002BvjAryo4k="},{"Name":"label","Value":"_content/API/email/EmployeeAcceptance.html"}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=31536000, immutable"},{"Name":"Content-Length","Value":"6424"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u0022EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU\u002BvjAryo4k=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/email/EmployeeAcceptance.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\EmployeeAcceptance.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU\u002BvjAryo4k="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"no-cache"},{"Name":"Content-Length","Value":"6424"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u0022EBj1ejTFdvo1wDm980mQrIEVYdQYKNS2VU\u002BvjAryo4k=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/email/PasswordSetup.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\PasswordSetup.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"no-cache"},{"Name":"Content-Length","Value":"4519"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u00226b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/email/PasswordSetup.ltothb2jn7.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\PasswordSetup.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"fingerprint","Value":"ltothb2jn7"},{"Name":"integrity","Value":"sha256-6b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc="},{"Name":"label","Value":"_content/API/email/PasswordSetup.html"}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=31536000, immutable"},{"Name":"Content-Length","Value":"4519"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u00226b9tLdyn/2pyCYTfv8TGoPQr4QcwUrMNFeBXgACfeDc=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/email/RegistrationEmail.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\RegistrationEmail.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-DrbfsPniy8BZbWGH\u002BmDrJ4/WHDzfN9c6VNGoUwLrGzI="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"no-cache"},{"Name":"Content-Length","Value":"10811"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u0022DrbfsPniy8BZbWGH\u002BmDrJ4/WHDzfN9c6VNGoUwLrGzI=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/email/RegistrationEmail.i3ldya835f.html">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\email\RegistrationEmail.html'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"fingerprint","Value":"i3ldya835f"},{"Name":"integrity","Value":"sha256-DrbfsPniy8BZbWGH\u002BmDrJ4/WHDzfN9c6VNGoUwLrGzI="},{"Name":"label","Value":"_content/API/email/RegistrationEmail.html"}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=31536000, immutable"},{"Name":"Content-Length","Value":"10811"},{"Name":"Content-Type","Value":"text/html"},{"Name":"ETag","Value":"\u0022DrbfsPniy8BZbWGH\u002BmDrJ4/WHDzfN9c6VNGoUwLrGzI=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/images/entrance-logo.4jkl6ts60a.png">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\images\entrance-logo.png'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"fingerprint","Value":"4jkl6ts60a"},{"Name":"integrity","Value":"sha256-0Aovr6iQHZnp9o\u002Bvusu2U23j5zNXMkD0F7zgm3lA7Ws="},{"Name":"label","Value":"_content/API/images/entrance-logo.png"}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=31536000, immutable"},{"Name":"Content-Length","Value":"8098"},{"Name":"Content-Type","Value":"image/png"},{"Name":"ETag","Value":"\u00220Aovr6iQHZnp9o\u002Bvusu2U23j5zNXMkD0F7zgm3lA7Ws=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/API/images/entrance-logo.png">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\images\entrance-logo.png'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-0Aovr6iQHZnp9o\u002Bvusu2U23j5zNXMkD0F7zgm3lA7Ws="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=3600, must-revalidate"},{"Name":"Content-Length","Value":"8098"},{"Name":"Content-Type","Value":"image/png"},{"Name":"ETag","Value":"\u00220Aovr6iQHZnp9o\u002Bvusu2U23j5zNXMkD0F7zgm3lA7Ws=\u0022"},{"Name":"Last-Modified","Value":"Tue, 02 Sep 2025 21:26:48 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+  </ItemGroup>
+</Project>
