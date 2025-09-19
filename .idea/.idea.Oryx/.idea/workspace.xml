@@ -9,7 +9,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="dc4ae484-0613-49f7-9c12-eb547100c04e" name="Changes" comment="" />
+    <list default="true" id="dc4ae484-0613-49f7-9c12-eb547100c04e" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/.idea/.idea.Oryx/.idea/workspace.xml" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -40,7 +42,7 @@
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
     "WebServerToolWindowFactoryState": "false",
-    "git-widget-placeholder": "master",
+    "git-widget-placeholder": "main",
     "last_opened_file_path": "/Users/danieltenkorang/Code/github.com/kumateck/oryx-backend",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
@@ -123,7 +125,7 @@
       <workItem from="1758129695473" duration="2022000" />
       <workItem from="1758136643162" duration="58000" />
       <workItem from="1758136717260" duration="603000" />
-      <workItem from="1758137805481" duration="19644000" />
+      <workItem from="1758137805481" duration="20269000" />
     </task>
     <servers />
   </component>
