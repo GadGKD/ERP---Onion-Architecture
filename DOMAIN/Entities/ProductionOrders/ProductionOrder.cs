@@ -1,0 +1,139 @@
+using System.ComponentModel.DataAnnotations;
+using DOMAIN.Entities.Approvals;
+using DOMAIN.Entities.Base;
+using DOMAIN.Entities.Customers;
+using DOMAIN.Entities.Materials.Batch;
+using DOMAIN.Entities.Products;
+using Microsoft.EntityFrameworkCore;
+using SHARED;
+
+namespace DOMAIN.Entities.ProductionOrders;
+
+public class ProductionOrder : BaseEntity, IRequireApproval
+{
+    [StringLength(1000)] public string Code { get; set; }
+    public Guid CustomerId { get; set; }
+    public Customer Customer { get; set; }
+    public List<ProductionOrderProducts> Products { get; set; } = [];
+    public ProductionOrderStatus Status { get; set; }
+    public List<ProductionOrderApprovals> Approvals { get; set; } = [];
+    public bool Approved { get; set; }
+    public DateTime? DeliveredAt { get; set; }
+}
+
+public enum ProductionOrderStatus
+{
+    Pending = 0,
+    PartialPackingReady = 1,
+    FullPackingReady = 2,
+}
+
+public class ProductionOrderApprovals : ResponsibleApprovalStage
+{
+    public Guid Id { get; set; }
+    public Guid ProductionOrderId { get; set; }
+    public ProductionOrder ProductionOrder { get; set; }
+    public Guid ApprovalId { get; set; }
+    public Approval Approval { get; set; }
+}
+
+[Owned]
+public class ProductionOrderProducts
+{
+    public Guid ProductId {get; set;}
+    public Product Product { get; set; }
+    public int TotalOrderQuantity { get; set; }
+    public decimal VolumePerPiece { get; set; }
+    public decimal TotalVolume => TotalOrderQuantity * VolumePerPiece;
+    public decimal TotalBatches =>  Product?.FullBatchSize > 0 
+        ? TotalVolume / Product.FullBatchSize 
+        : 0;
+    public decimal TotalValue => TotalOrderQuantity * Product?.Price ?? 0;
+    public bool Fulfilled { get; set; }
+    public List<ProductionOrderProductQuantity> FulfilledQuantities { get; set; } = [];
+    public decimal RemainingQuantity => TotalOrderQuantity - FulfilledQuantities.Sum(p => p.Quantity);
+}
+
+[Owned]
+public class ProductionOrderProductQuantity
+{
+    public Guid FinishedGoodsTransferNoteId {get; set;}
+    public FinishedGoodsTransferNote  FinishedGoodsTransferNote { get; set; }
+    public decimal Quantity {get; set;}
+}
+
+
+public class AllocateProductionOrder : BaseEntity
+{
+    public Guid ProductionOrderId { get; set; }
+    public ProductionOrder ProductionOrder { get; set; }
+    public List<AllocateProductionOrderProduct> Products { get; set; } = [];
+    public bool Approved { get; set; }
+    public List<AllocateProductionOrderApprovals> Approvals { get; set; } = [];
+    public DateTime? DeliveredAt { get; set; }
+}
+
+[Owned]
+public class AllocateProductionOrderProduct
+{
+    public Guid ProductId { get; set; }
+    public Product Product { get; set; }
+    public List<AllocateProductQuantity> FulfilledQuantities { get; set; } = [];
+}
+
+[Owned]
+public class AllocateProductQuantity
+{
+    public Guid FinishedGoodsTransferNoteId { get; set; }
+    public FinishedGoodsTransferNote  FinishedGoodsTransferNote { get; set; }
+    public decimal Quantity { get; set; }
+}
+
+public class AllocateProductionOrderApprovals : ResponsibleApprovalStage
+{
+    public Guid Id { get; set; }
+    public Guid AllocateProductionOrderId { get; set; }
+    public AllocateProductionOrder AllocateProductionOrder { get; set; }
+    public Guid ApprovalId { get; set; }
+    public Approval Approval { get; set; }
+}
+
+public class CreateProductionOrderInvoice
+{
+    public Guid ProductionOrderId { get; set; }
+    public List<CreateProductionOrderInvoiceItem> Items { get; set; } = [];
+}
+
+public class CreateProductionOrderInvoiceItem
+{
+    public Guid ProductId { get; set; }
+    public int Quantity { get; set; }
+}
+
+public class ProductionOrderInvoice : BaseEntity
+{
+    public Guid ProductionOrderId { get; set; }
+    public ProductionOrder ProductionOrder { get; set; }
+    public List<ProductionOrderInvoiceItem> Items { get; set; } = [];
+}
+
+public class ProductionOrderInvoiceItem : BaseEntity
+{
+    public Guid ProductionOrderInvoiceId { get; set; }
+    public ProductionOrderInvoice ProductionOrderInvoice { get; set; }
+    public Guid ProductId { get; set; }
+    public Product Product { get; set; }
+    public int Quantity { get; set; }
+}
+
+public class ProductionOrderInvoiceDto : BaseDto
+{
+    public CollectionItemDto ProductionOrder { get; set; }
+    public List<ProductionOrderInvoiceItemDto> Items { get; set; } = [];
+}
+
+public class ProductionOrderInvoiceItemDto : BaseDto
+{
+    public ProductListDto Product { get; set; }
+    public int Quantity { get; set; }
+}

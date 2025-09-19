@@ -1,0 +1,2520 @@
+using APP.Extensions;
+using APP.IRepository;
+using APP.Utils;
+using AutoMapper;
+using DOMAIN.Entities.Base;
+using DOMAIN.Entities.BinCards;
+using DOMAIN.Entities.Departments;
+using DOMAIN.Entities.Grns;
+using INFRASTRUCTURE.Context;
+using Microsoft.EntityFrameworkCore;
+using SHARED;
+using DOMAIN.Entities.Materials;
+using DOMAIN.Entities.Materials.Batch;
+using DOMAIN.Entities.ProductionSchedules.StockTransfers;
+using DOMAIN.Entities.Users;
+using DOMAIN.Entities.Warehouses;
+using MassTransit.Initializers;
+using Microsoft.AspNetCore.Http;
+using OfficeOpenXml;
+using SHARED.Requests;
+
+namespace APP.Repository;
+
+public class MaterialRepository(ApplicationDbContext context, IMapper mapper) : IMaterialRepository
+{
+    // ************* CRUD for Materials *************
+    // Create Material
+    public async Task<Result<Guid>> CreateMaterial(CreateMaterialRequest request, Guid userId)
+    {
+        var material = mapper.Map<Material>(request);
+        material.CreatedById = userId;
+        await context.Materials.AddAsync(material);
+        await context.SaveChangesAsync();
+
+        return material.Id;
+    }
+
+    // Get Material by ID
+    public async Task<Result<MaterialDto>> GetMaterial(Guid materialId)
+    {
+        var material = await context.Materials
+            .AsSplitQuery()
+            .Include(m => m.MaterialCategory)  // Include category if needed
+            .FirstOrDefaultAsync(m => m.Id == materialId);
+
+        return material is null
+            ? MaterialErrors.NotFound(materialId)
+            : mapper.Map<MaterialDto>(material);
+    }
+
+    // Get paginated list of Materials
+    public async Task<Result<Paginateable<IEnumerable<MaterialDto>>>> GetMaterials(int page, int pageSize, string searchQuery, MaterialKind kind)
+    {
+        var query = context.Materials
+            .AsSplitQuery()
+            .Include(m => m.MaterialCategory)
+            .Where(m => m.Kind == kind)
+            .AsQueryable();
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, m => m.Name, m => m.Description);
+        }
+
+        return await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialDto>
+        );
+    }
+    
+    public async Task<Result<List<MaterialCategoryDto>>> GetMaterialCategories(MaterialKind? materialKind)
+    {
+        var materialCategories = materialKind != null
+            ? await context.MaterialCategories.Where(m => m.MaterialKind == materialKind)
+                .ToListAsync()
+            : await context.MaterialCategories
+                .ToListAsync();
+        return mapper.Map<List<MaterialCategoryDto>>(materialCategories);
+    }
+    
+    public async Task<Result<List<MaterialDto>>> GetMaterials()
+    {
+        return mapper.Map<List<MaterialDto>>(await context.Materials
+            .AsSplitQuery()
+            .Include(m => m.MaterialCategory)
+            .ToListAsync());
+    }
+
+    // Update Material
+    public async Task<Result> UpdateMaterial(CreateMaterialRequest request, Guid materialId, Guid userId)
+    {
+        var existingMaterial = await context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
+        if (existingMaterial is null)
+        {
+            return MaterialErrors.NotFound(materialId);
+        }
+
+        mapper.Map(request, existingMaterial);
+        existingMaterial.LastUpdatedById = userId;
+
+        context.Materials.Update(existingMaterial);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> UpdateReOrderLevel(Guid materialId, int reOrderLevel, Guid userId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null) return UserErrors.NotFound(userId);
+        
+        
+        var material = await context.MaterialDepartments.FirstOrDefaultAsync(m => m.MaterialId == materialId && m.DepartmentId == user.DepartmentId);
+        if (material is null)
+        {
+            return MaterialErrors.NotFound(materialId);
+        }
+
+        material.ReOrderLevel = reOrderLevel;
+        material.LastUpdatedById = userId;
+
+        context.MaterialDepartments.Update(material);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+
+    // Delete Material (soft delete)
+    public async Task<Result> DeleteMaterial(Guid materialId, Guid userId)
+    {
+        var material = await context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
+        if (material is null)
+        {
+            return MaterialErrors.NotFound(materialId);
+        }
+
+        material.DeletedAt = DateTime.UtcNow;
+        material.LastDeletedById = userId;
+
+        context.Materials.Update(material);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+
+    // ************* CRUD for Material Batches *************
+
+    // Create Material Batch
+    public async Task<Result> CreateMaterialBatch(List<CreateMaterialBatchRequest> request, Guid userId)
+    {
+        var batches = mapper.Map<List<MaterialBatch>>(request);
+    
+        foreach (var batch in batches)
+        {
+            batch.CreatedById = userId;
+        }
+
+        // Add batches to the database
+        await context.MaterialBatches.AddRangeAsync(batches);
+        await context.SaveChangesAsync();
+
+        // Now create initial movements for each batch
+        foreach (var batch in batches)
+        {
+            var initialLocationId = request.FirstOrDefault(r => r.MaterialId == batch.MaterialId)?.MaterialId;
+        
+            if (initialLocationId.HasValue)
+            {
+                var movement = new MassMaterialBatchMovement
+                {
+                    BatchId = batch.Id,
+                    ToWarehouseId = initialLocationId.Value,
+                    Quantity = batch.TotalQuantity, // All material moved to the initial location
+                    MovedAt = DateTime.UtcNow,
+                    MovedById = userId,
+                    MovementType = MovementType.ToWarehouse
+                };
+
+                // Add the movement entry to the context
+                await context.MassMaterialBatchMovements.AddAsync(movement);
+            }
+        }
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+    
+    
+    public async Task<Result> CreateMaterialBatchWithoutBatchMovement(List<CreateMaterialBatchRequest> request, Guid userId)
+    {
+        var providedBatchNumbers = request
+            .Where(r => !string.IsNullOrEmpty(r.BatchNumber))
+            .Select(r => r.BatchNumber.Trim())
+            .ToList();
+        
+        if (providedBatchNumbers.Count != 0)
+        {
+            // Check for duplicates within the request itself
+            var duplicateInRequest = providedBatchNumbers
+                .GroupBy(bn => bn, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .FirstOrDefault();
+
+            if (duplicateInRequest != null)
+            {
+                return Error.Validation("BatchNumber",$"Duplicate batch number '{duplicateInRequest}' found in request.");
+            }
+
+            // Check for duplicates already in the database
+            var existingBatchNumbers = await context.MaterialBatches
+                .Where(mb => providedBatchNumbers.Contains(mb.BatchNumber))
+                .Select(mb => mb.BatchNumber)
+                .ToListAsync();
+
+            if (existingBatchNumbers.Count != 0)
+            {
+                return Error.Validation("BatchNumber",$"Batch number(s) '{string.Join(", ", existingBatchNumbers)}' already exist.");
+            }
+        }
+        
+        var batches = mapper.Map<List<MaterialBatch>>(request);
+    
+        foreach (var batch in batches)
+        {
+            batch.CreatedById = userId;
+        }
+
+        // Add batches to the database
+        await context.MaterialBatches.AddRangeAsync(batches);
+        await context.SaveChangesAsync();
+
+        // Now create initial movements for each batch
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+
+    // Get Material Batch by ID
+    public async Task<Result<MaterialBatchDto>> GetMaterialBatch(Guid batchId)
+    {
+        var batch = await context.MaterialBatches
+            .Include(b => b.Material)
+            .Include(b => b.Events).ThenInclude(m => m.User)
+            .Include(b => b.Events).ThenInclude(m => m.ConsumptionWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.FromWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.ToWarehouse)
+            .FirstOrDefaultAsync(b => b.Id == batchId);
+
+        if (batch is null) return MaterialErrors.NotFound(batchId); 
+        
+        var batchDto = mapper.Map<MaterialBatchDto>(batch);
+        batchDto.Locations = GetCurrentLocations(batchDto);
+        return batchDto;
+    }
+
+    // Get paginated list of Material Batches
+    public async Task<Result<Paginateable<IEnumerable<MaterialBatchDto>>>> GetMaterialBatches(int page, int pageSize, string searchQuery)
+    {
+        var query = context.MaterialBatches
+            .AsSplitQuery()
+            .Include(b => b.Material)
+            .Include(b => b.Events).ThenInclude(m => m.User)
+            .Include(b => b.Events).ThenInclude(m => m.ConsumptionWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.FromWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.ToWarehouse)
+            .AsQueryable();
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, b => b.Material.Name); 
+        }
+
+        var result = await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialBatchDto>
+        );
+        
+        var batches = result.Data.ToList();
+        foreach (var batch in batches)
+        {
+            batch.Locations = GetCurrentLocations(batch);
+        }
+        result.Data = batches;
+        return result;
+    }
+    
+    public async Task<Result<List<MaterialBatchDto>>> GetMaterialBatchesByMaterialId(Guid materialId)
+    {
+        var query =  await context.MaterialBatches
+            .AsSplitQuery()
+            .Include(b => b.Material)
+            .Include(b => b.Events).ThenInclude(m => m.User)
+            .Include(b => b.Events).ThenInclude(m => m.ConsumptionWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.FromWarehouse)
+            .Include(b => b.MassMovements).ThenInclude(m => m.ToWarehouse)
+            .Where(b => b.MaterialId == materialId)
+            .ToListAsync();
+
+        var batches = mapper.Map<List<MaterialBatchDto>>(query);
+
+        foreach (var batch in batches)
+        {
+            batch.Locations = GetCurrentLocations(batch);
+        }
+
+        return batches;
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<MaterialDetailsDto>>>> GetApprovedMaterials(int page,
+        int pageSize, string searchQuery, MaterialKind kind, Guid userId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null)
+            return UserErrors.NotFound(userId);
+
+        var warehouse =  kind == MaterialKind.Raw ?  user.GetUserRawWarehouse() : user.GetUserPackagingWarehouse();
+
+        if (warehouse is null)
+            return UserErrors.WarehouseNotFound(MaterialKind.Raw);
+        
+        var query = context.ShelfMaterialBatches
+            .AsSplitQuery()
+            .Include(m => m.MaterialBatch)
+            .ThenInclude(mb => mb.Material)
+            .Include(m => m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation)
+            .Where(m => 
+                m.MaterialBatch.Material.Kind == kind && m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouse.Id &&
+                        (m.MaterialBatch.Status == BatchStatus.Available || m.MaterialBatch.Status == BatchStatus.Frozen))
+            .Select(m => m.MaterialBatch.Material)
+            .Distinct()
+            .AsQueryable();
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, m => m.Name, m => m.Description);
+        }
+        
+
+        var paginatedResult = await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialDto>);
+
+        //var materialIds = paginatedResult.Data.Select(m => m.Id).ToList();
+
+        //gets only those assigned to shelf locations
+        // var totalAvailableQuantities = await context.ShelfMaterialBatches
+        //     .Include(m => m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation)
+        //     .Where(smb => materialIds.Contains(smb.MaterialBatch.MaterialId) && smb.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouse.Id && smb.MaterialBatch.Status == BatchStatus.Available)
+        //     .GroupBy(smb => smb.MaterialBatch.MaterialId)
+        //     .Select(g => new { MaterialId = g.Key, TotalQuantity = g.Sum(smb => smb.Quantity), UnitOfMeasure = g.FirstOrDefault(h => h.MaterialBatch.MaterialId == g.Key).MaterialBatch.UoM })
+        //     .ToListAsync();
+        
+        var materialDetails = new List<MaterialDetailsDto>();
+
+        foreach (var m in paginatedResult.Data)
+        {
+            var totalAvailableQuantity = await GetMassMaterialStockInWarehouse(m.Id, warehouse.Id);
+            if(totalAvailableQuantity.IsFailure) return totalAvailableQuantity.Errors;
+
+            var unitOfMeasure = await GetUnitOfMeasureForMaterialDepartment(m.Id, userId);
+            if(unitOfMeasure.IsFailure) return unitOfMeasure.Errors;
+            
+            materialDetails.Add(new MaterialDetailsDto
+            {
+                Material = m,
+                UnitOfMeasure = unitOfMeasure.Value,
+                //TotalAvailableQuantity = totalAvailableQuantities.FirstOrDefault(q => q.MaterialId == m.Id)?.TotalQuantity ?? 0
+                TotalAvailableQuantity = totalAvailableQuantity.Value,
+            });
+        }
+
+        var result = new Paginateable<IEnumerable<MaterialDetailsDto>>
+        {
+            Data = materialDetails,
+            PageIndex = paginatedResult.PageIndex,
+            PageCount = paginatedResult.PageCount,
+            TotalRecordCount = paginatedResult.TotalRecordCount,
+            StartPageIndex = paginatedResult.StartPageIndex,
+            NumberOfPagesToShow = paginatedResult.NumberOfPagesToShow,
+            StopPageIndex = paginatedResult.StopPageIndex
+        };
+
+        return Result.Success(result);
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<MaterialDetailsDto>>>> GetApprovedMaterialsByDepartment(int page, int pageSize, string searchQuery, MaterialKind kind,
+        Guid warehouseId, Guid departmentId)
+    {
+
+        var warehouse = await context.Warehouses.FirstOrDefaultAsync(w => w.Id == warehouseId);
+
+        if (warehouse is null)
+            return Error.NotFound("Warehouse.NotFound", "Warehouse not found");
+        
+        var query = context.ShelfMaterialBatches
+            .AsNoTracking()
+            .Where(m =>
+                m.MaterialBatch.Material.Kind == kind &&
+                (m.MaterialBatch.Status == BatchStatus.Available || m.MaterialBatch.Status == BatchStatus.Frozen) &&
+                m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouse.Id &&
+                m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.Warehouse.DepartmentId == departmentId
+            )
+            .Select(m => m.MaterialBatch.Material)
+            .Distinct();
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, m => m.Name, m => m.Description);
+        }
+        
+
+        var paginatedResult = await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialDto>);
+        
+        var materialDetails = new List<MaterialDetailsDto>();
+
+        foreach (var m in paginatedResult.Data)
+        {
+            var totalAvailableQuantity = await GetMassMaterialStockInWarehouse(m.Id, warehouse.Id);
+            if(totalAvailableQuantity.IsFailure) return totalAvailableQuantity.Errors;
+
+            var unitOfMeasureDto = await context.MaterialDepartments
+                .Where(md => md.DepartmentId == departmentId)
+                .Select(md => mapper.Map<UnitOfMeasureDto>(md.UoM)) 
+                .FirstOrDefaultAsync();
+
+            if (unitOfMeasureDto == null)
+                return Error.NotFound("MaterialDepartment.NotFound", "Unit of measure not found for this department.");
+
+            materialDetails.Add(new MaterialDetailsDto
+            {
+                Material = m,
+                UnitOfMeasure = unitOfMeasureDto,
+                TotalAvailableQuantity = totalAvailableQuantity.Value
+            });
+        }
+
+        var result = new Paginateable<IEnumerable<MaterialDetailsDto>>
+        {
+            Data = materialDetails,
+            PageIndex = paginatedResult.PageIndex,
+            PageCount = paginatedResult.PageCount,
+            TotalRecordCount = paginatedResult.TotalRecordCount,
+            StartPageIndex = paginatedResult.StartPageIndex,
+            NumberOfPagesToShow = paginatedResult.NumberOfPagesToShow,
+            StopPageIndex = paginatedResult.StopPageIndex
+        };
+
+        return Result.Success(result);
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<ShelfMaterialBatchDto>>>> GetMaterialBatchesByMaterialIdV2(int page, int pageSize, Guid materialId, Guid userId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null)
+            return UserErrors.NotFound(userId);
+
+        var material = await context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
+        if (material is null)
+            return MaterialErrors.NotFound(materialId);
+
+        var warehouse = material.Kind == MaterialKind.Raw ? user.GetUserRawWarehouse() : user.GetUserPackagingWarehouse();
+
+        if (warehouse is null)
+            return UserErrors.WarehouseNotFound(material.Kind);
+        
+        var query = context.ShelfMaterialBatches
+            .AsSplitQuery()
+            .Include(m=>m.WarehouseLocationShelf)
+            .Include(m => m.MaterialBatch)
+            .ThenInclude(mb=>mb.Checklist)
+            .ThenInclude(cl=>cl.Manufacturer)
+            .Where(m => m.MaterialBatch.MaterialId == materialId
+                        && m.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.Warehouse.Id == warehouse.Id && m.MaterialBatch.Status==BatchStatus.Available)
+            .OrderBy(m=>m.MaterialBatch.ExpiryDate)
+            .AsQueryable();
+
+        return await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<ShelfMaterialBatchDto>);
+            
+    }
+
+    public async Task<Result<decimal>> GetMaterialsInTransit(Guid materialId)
+    {
+        return await context.ShipmentInvoiceItems
+            .Where(s => s.MaterialId == materialId 
+                        && context.ShipmentDocuments
+                            .Any(sd => sd.ShipmentInvoiceId == s.ShipmentInvoiceId && sd.ArrivedAt == null)) // Check if linked document hasn't arrived
+            .SumAsync(s => s.ExpectedQuantity);
+    }
+
+    private List<CurrentLocationDto> GetCurrentLocations(MaterialBatchDto batch)
+    {
+        // Dictionary to track the total quantity at each location
+        var locationQuantities = new Dictionary<CollectionItemDto, decimal>();
+
+        // Track the movements and update the locations accordingly
+        foreach (var movement in batch.MassMovements)
+        {
+            var fromLocation = movement.FromWarehouse;
+            var toLocation = movement.ToWarehouse;
+
+            // If moving to a location, increase the quantity at the destination
+            if (toLocation is not null)
+            {
+                locationQuantities.TryAdd(toLocation, 0);
+                locationQuantities[toLocation] += movement.Quantity;
+            }
+
+            // If moving from a location, decrease the quantity at the origin
+            if (fromLocation is not null)
+            {
+                locationQuantities.TryAdd(fromLocation, 0);
+                locationQuantities[fromLocation] -= movement.Quantity;
+
+                // Ensure no negative quantities
+                if (locationQuantities[fromLocation] < 0)
+                {
+                    locationQuantities[fromLocation] = 0;
+                }
+            }
+        }
+
+        // Convert dictionary to list of CurrentLocationDto and return
+        return locationQuantities.Select(kvp => new CurrentLocationDto
+        {
+            Location = kvp.Key,
+            QuantityAtLocation = kvp.Value
+        }).ToList();
+    }
+    
+    private List<CurrentLocation> GetCurrentLocations(MaterialBatch batch)
+    {
+        // Dictionary to track the total quantity at each location
+        var locationQuantities = new Dictionary<Warehouse, decimal>();
+
+        // Track the movements and update the locations accordingly
+        foreach (var movement in batch.MassMovements)
+        {
+            var fromLocation = movement.FromWarehouse;
+            var toLocation = movement.ToWarehouse;
+
+            // If moving to a location, increase the quantity at the destination
+            if (toLocation is not null)
+            {
+                locationQuantities.TryAdd(toLocation, 0);
+                locationQuantities[toLocation] += movement.Quantity;
+            }
+
+            // If moving from a location, decrease the quantity at the origin
+            if (fromLocation is not null)
+            {
+                locationQuantities.TryAdd(fromLocation, 0);
+                locationQuantities[fromLocation] -= movement.Quantity;
+
+                // Ensure no negative quantities
+                if (locationQuantities[fromLocation] < 0)
+                {
+                    locationQuantities[fromLocation] = 0;
+                }
+            }
+        }
+
+        // Convert dictionary to list of CurrentLocationDto and return
+        return locationQuantities.Select(kvp => new CurrentLocation
+        {
+            Location = kvp.Key,
+            QuantityAtLocation = kvp.Value
+        }).ToList();
+    }
+
+    // Update Material Batch
+    public async Task<Result> UpdateMaterialBatch(CreateMaterialBatchRequest request, Guid batchId, Guid userId)
+    {
+        var existingBatch = await context.MaterialBatches.FirstOrDefaultAsync(b => b.Id == batchId);
+        if (existingBatch is null)
+        {
+            return MaterialErrors.NotFound(batchId);
+        }
+
+        mapper.Map(request, existingBatch);
+        existingBatch.LastUpdatedById = userId;
+
+        context.MaterialBatches.Update(existingBatch);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+
+    // Delete Material Batch (soft delete)
+    public async Task<Result> DeleteMaterialBatch(Guid batchId, Guid userId)
+    {
+        var batch = await context.MaterialBatches.FirstOrDefaultAsync(b => b.Id == batchId);
+        if (batch is null)
+        {
+            return MaterialErrors.NotFound(batchId);
+        }
+
+        batch.DeletedAt = DateTime.UtcNow;
+        batch.LastDeletedById = userId;
+
+        context.MaterialBatches.Update(batch);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result<decimal>> CheckStockLevel(Guid materialId)
+    {
+        var material = await context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
+        if (material == null)
+        {
+            return MaterialErrors.NotFound(materialId);
+        }
+
+        var totalStock = await context.MaterialBatches
+            .Where(b => b.MaterialId == materialId && b.Status == BatchStatus.Available)
+            .SumAsync(b => b.TotalQuantity - b.ConsumedQuantity);
+
+        return totalStock;
+    }
+    
+    public async Task<Result> MoveMaterialBatchByMaterial(MoveMaterialBatchRequest request, Guid userId)
+    {
+        var material = await context.Materials
+            .Include(m => m.Batches) // Include batches for detailed processing
+            .FirstOrDefaultAsync(m => m.Id == request.MaterialId);
+
+        if (material is null)
+        {
+            return MaterialErrors.NotFound(request.MaterialId);
+        }
+
+        var remainingQuantityToMove = request.Quantity;
+
+        // Iterate through batches, prioritizing those with earlier expiry dates
+        foreach (var batch in material.Batches.OrderBy(m => m.ExpiryDate))
+        {
+            // Get the stock for this specific batch at the fromLocation
+            var batchStockAtFromWarehouse = await GetBatchStockInLocation(batch.Id, request.FromWarehouseId);
+
+            if (batchStockAtFromWarehouse <= 0)
+            {
+                continue; // Skip batches with no stock at this location
+            }
+
+            // Determine how much to move from this batch
+            var quantityToMoveFromBatch = Math.Min(remainingQuantityToMove, batchStockAtFromWarehouse);
+
+            // Create a movement entry for the batch
+            var movement = new MassMaterialBatchMovement
+            {
+                BatchId = batch.Id,
+                FromWarehouseId = request.FromWarehouseId,
+                ToWarehouseId = request.ToWarehouseId,
+                Quantity = quantityToMoveFromBatch,
+                MovedAt = DateTime.UtcNow,
+                MovedById = userId,
+                MovementType = MovementType.BetweenLocations
+            };
+
+            await context.MassMaterialBatchMovements.AddAsync(movement);
+
+            // Create a corresponding event for the move
+            var batchEvent = new MaterialBatchEvent
+            {
+                BatchId = batch.Id,
+                Quantity = quantityToMoveFromBatch,
+                Type = EventType.Moved,
+                UserId = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await context.MaterialBatchEvents.AddAsync(batchEvent);
+
+            // Reduce the remaining quantity to move
+            remainingQuantityToMove -= quantityToMoveFromBatch;
+
+            if (remainingQuantityToMove <= 0)
+            {
+                break; // Exit the loop if the desired quantity is moved
+            }
+        }
+
+        if (remainingQuantityToMove > 0)
+        {
+            // Not enough stock across all batches to fulfill the request
+            return MaterialErrors.InsufficientStock;
+        }
+
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> ApproveMaterialBatch(Guid batchId, Guid userId)
+    {
+        var materialBatch = await context.MaterialBatches.FirstOrDefaultAsync(mb => mb.Id == batchId);
+        if (materialBatch == null)
+        {
+            return Error.NotFound("MaterialBatch.NotFound", "Material batch not found.");
+        }
+
+        materialBatch.Status = BatchStatus.Approved;
+        materialBatch.DateApproved = DateTime.UtcNow;
+
+        context.MaterialBatches.Update(materialBatch);
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+    private async Task<decimal> GetBatchStockInLocation(Guid batchId, Guid locationId)
+    {
+        // Sum of quantities moved to this location for the specific batch
+        var quantityMovedToWarehouse = await context.MassMaterialBatchMovements
+            .Where(m => m.BatchId == batchId && m.ToWarehouseId == locationId)
+            .SumAsync(m => m.Quantity);
+
+        // Sum of quantities moved out of this location for the specific batch
+        var quantityMovedOutOfLocation = await context.MassMaterialBatchMovements
+            .Where(m => m.BatchId == batchId && m.FromWarehouseId == locationId)
+            .SumAsync(m => m.Quantity);
+
+        // Sum of quantities consumed at this location for the specific batch
+        var quantityConsumedAtLocation = await context.MaterialBatchEvents
+            .Where(e => e.BatchId == batchId 
+                        && e.ConsumptionWarehouseId == locationId 
+                        && e.Type == EventType.Consumed)
+            .SumAsync(e => e.Quantity);
+
+        // Calculate the total available quantity for the batch in this location
+        var totalBatchStockInLocation = quantityMovedToWarehouse - quantityMovedOutOfLocation - quantityConsumedAtLocation;
+
+        return totalBatchStockInLocation;
+    }
+
+    public async Task<Result> MoveMaterialBatch(Guid batchId, Guid fromLocationId, Guid toLocationId, decimal quantity, Guid userId)
+    {
+        var batch = await context.MaterialBatches
+            .FirstOrDefaultAsync(b => b.Id == batchId);
+
+        if (batch is null)
+        {
+            return MaterialErrors.NotFound(batchId);
+        }
+
+        // Get the current stock at the source location using the existing method
+        var currentStockAtFromWarehouse = await GetMassMaterialStockInWarehouse(batch.MaterialId, fromLocationId);
+
+        if (currentStockAtFromWarehouse.Value < quantity)
+        {
+            return MaterialErrors.InsufficientStock; // Not enough stock in source location to move
+        }
+
+        // Proceed with the movement - updating the batch (no need to adjust ConsumedQuantity here)
+        var movement = new MassMaterialBatchMovement
+        {
+            BatchId = batchId,
+            FromWarehouseId = fromLocationId,
+            ToWarehouseId = toLocationId,
+            Quantity = quantity,
+            MovedAt = DateTime.UtcNow,
+            MovedById = userId,
+            MovementType = MovementType.BetweenLocations // Regular movement
+        };
+
+        // Add the movement entry to the context
+        await context.MassMaterialBatchMovements.AddAsync(movement);
+
+        // Create the corresponding event for the move
+        var batchEvent = new MaterialBatchEvent
+        {
+            BatchId = batchId,
+            Quantity = quantity,
+            Type = EventType.Moved,  // Reflecting the movement event
+            UserId = userId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        // Add the event entry to the context
+        await context.MaterialBatchEvents.AddAsync(batchEvent);
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+    
+    public async Task<Result> MoveMaterialBatchV2(MoveShelfMaterialBatchRequest request, Guid userId)
+    {
+        var shelfMaterialBatch = await context.ShelfMaterialBatches
+            .FirstOrDefaultAsync(b => b.Id == request.ShelfMaterialBatchId);
+
+        if (shelfMaterialBatch is null)
+        {
+            return MaterialErrors.NotFound(request.ShelfMaterialBatchId);
+        }
+        
+        // Calculate the total quantity to be moved
+        var totalQuantityToMove = request.MovedShelfBatchMaterials.Sum(m => m.Quantity);
+
+        if (totalQuantityToMove > shelfMaterialBatch.Quantity)
+        {
+            return MaterialErrors.InsufficientStock; // Not enough stock in source shelf to move
+        }
+
+        foreach (var movedBatch in request.MovedShelfBatchMaterials)
+        {
+            
+
+            var newShelfMaterialBatch = new ShelfMaterialBatch
+            {
+                WarehouseLocationShelfId = movedBatch.WarehouseLocationShelfId,
+                MaterialBatchId = shelfMaterialBatch.MaterialBatchId,
+                Quantity = movedBatch.Quantity,
+                UoMId = movedBatch.UomId,
+                Note = movedBatch.Note,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await context.ShelfMaterialBatches.AddAsync(newShelfMaterialBatch);
+
+            shelfMaterialBatch.Quantity -= movedBatch.Quantity;
+
+            if (shelfMaterialBatch.Quantity == 0)
+            {
+                context.ShelfMaterialBatches.Remove(shelfMaterialBatch);
+            }
+            else
+            {
+                context.ShelfMaterialBatches.Update(shelfMaterialBatch);
+            }
+
+            var batchEvent = new MaterialBatchEvent
+            {
+                BatchId = shelfMaterialBatch.MaterialBatchId,
+                Quantity = movedBatch.Quantity,
+                Type = EventType.Moved,  
+                UserId = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await context.MaterialBatchEvents.AddAsync(batchEvent);
+        }
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+    public async Task<Result> SupplyMaterialBatchToWarehouse(SupplyMaterialBatchRequest request, Guid userId)
+    {
+        var materialBatch = await context.MaterialBatches
+            .FirstOrDefaultAsync(mb => mb.Id == request.MaterialBatchId);
+
+        if (materialBatch == null)
+        {
+            return Error.NotFound("MaterialBatch.NotFound", "Material batch not found");
+        }
+        
+        var totalQuantityToAssign = request.ShelfMaterialBatches.Sum(s => s.Quantity);
+
+        if (totalQuantityToAssign > materialBatch.QuantityUnassigned)
+        {
+            return MaterialErrors.InsufficientStock; // Not enough stock in source shelf to move
+        }
+
+        foreach (var shelfBatch in request.ShelfMaterialBatches)
+        {
+            var shelf = await context.WarehouseLocationShelves
+                .IgnoreQueryFilters()
+                .AsSplitQuery()
+                .Include(warehouseLocationShelf => warehouseLocationShelf.WarehouseLocationRack)
+                .ThenInclude(warehouseLocationRack => warehouseLocationRack.WarehouseLocation)
+                .ThenInclude(warehouseLocation => warehouseLocation.Warehouse)
+                .FirstOrDefaultAsync(s => s.Id == shelfBatch.WarehouseLocationShelfId);
+
+            if (shelf == null)
+            {
+                return Error.NotFound("Shelf.NotFound", $"Shelf with ID {shelfBatch.WarehouseLocationShelfId} not found");
+            }
+
+            var shelfMaterialBatch = mapper.Map<ShelfMaterialBatch>(shelfBatch);
+            shelfMaterialBatch.MaterialBatchId = request.MaterialBatchId;
+
+            await context.ShelfMaterialBatches.AddAsync(shelfMaterialBatch);
+            
+            var movement = new MassMaterialBatchMovement
+            {
+                BatchId = request.MaterialBatchId,
+                ToWarehouseId = shelf.WarehouseLocationRack.WarehouseLocation.Warehouse.Id,
+                Quantity = shelfBatch.Quantity,
+                MovedAt = DateTime.UtcNow,
+                MovedById = userId,
+                MovementType = MovementType.ToWarehouse
+            };
+            
+            await context.MassMaterialBatchMovements.AddAsync(movement);
+            
+            var batchEvent = new MaterialBatchEvent
+            {
+                BatchId = request.MaterialBatchId,
+                Quantity = shelfBatch.Quantity,
+                Type = EventType.Supplied, 
+                UserId = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+            
+            await context.MaterialBatchEvents.AddAsync(batchEvent);
+        }
+
+        var warehouse = await context.Warehouses
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(w => w.Id == context.WarehouseLocationShelves
+                .FirstOrDefault(s => s.Id == request.ShelfMaterialBatches.First().WarehouseLocationShelfId)
+                .WarehouseLocationRack.WarehouseLocation.Warehouse.Id);
+        
+        var binCardEvent =new BinCardInformation
+        {
+            MaterialBatchId = materialBatch.Id,
+            Description = warehouse.Name,
+            WayBill = "N/A",
+            ArNumber = "N/A",
+            QuantityReceived = totalQuantityToAssign,
+            QuantityIssued = 0,
+            BalanceQuantity = (await GetMaterialStockInWarehouseByBatch(materialBatch.Id, warehouse.Id)).Value,
+            UoMId = materialBatch.UoMId,
+            CreatedAt = DateTime.UtcNow
+        };
+        
+        await context.BinCardInformation.AddAsync(binCardEvent);
+
+        materialBatch.QuantityAssigned += totalQuantityToAssign;
+        
+        if(materialBatch.QuantityAssigned >= materialBatch.TotalQuantity)
+        {
+            materialBatch.Status = BatchStatus.Available;
+        }
+        
+        var grn = await context.Grns
+            .IgnoreQueryFilters()
+            .AsSplitQuery()
+            .Include(g => g.MaterialBatches)
+            .FirstOrDefaultAsync(g => g.MaterialBatches.Any(mb => mb.Id == request.MaterialBatchId));
+
+        if (grn != null)
+        {
+            var batches = grn.MaterialBatches;
+
+            if (batches == null || batches.Count == 0)
+            {
+                grn.Status = Status.Pending;
+            }
+            else if (batches.All(b => b.Status == BatchStatus.Available))
+            {
+                grn.Status = Status.Completed;
+            }
+            else if (batches.Any(b => b.Status == BatchStatus.Available))
+            {
+                grn.Status = Status.Partial;
+            }
+            else
+            {
+                grn.Status = Status.Pending;
+            }
+        }
+
+        if (!request.MaterialReturnNoteId.HasValue)
+        {
+            await context.SaveChangesAsync();
+            return Result.Success();
+        }
+        
+        var materialReturnNote = await context.MaterialReturnNotes
+            .AsSplitQuery()
+            .IgnoreQueryFilters()
+            .Include(m => m.FullReturns)
+            .ThenInclude(fr => fr.MaterialBatchReservedQuantity)
+            .Include(m => m.PartialReturns)
+            .FirstOrDefaultAsync(m => m.Id == request.MaterialReturnNoteId.Value);
+
+        if (materialReturnNote is null)
+            return Error.NotFound("Material.Return", "Material return note not found");
+
+        if (materialReturnNote.IsFullReturn)
+        {
+            var fullReturn = materialReturnNote.FullReturns
+                .FirstOrDefault(fr => fr.MaterialBatchReservedQuantity.MaterialBatchId == request.MaterialBatchId);
+
+            if (fullReturn is not null)
+                fullReturn.Returned = true;
+
+            if (materialReturnNote.FullReturns.All(fr => fr.Returned))
+                materialReturnNote.Status = MaterialReturnStatus.Completed;
+        }
+        else
+        {
+            var partialReturn = materialReturnNote.PartialReturns
+                .FirstOrDefault(pr => pr.MaterialBatchId == request.MaterialBatchId);
+
+            if (partialReturn is not null)
+                partialReturn.Returned = true;
+
+            if (materialReturnNote.PartialReturns.All(pr => pr.Returned))
+                materialReturnNote.Status = MaterialReturnStatus.Completed;
+        }
+
+        // mark the batch as returned
+        materialBatch.ReturnDate = DateTime.UtcNow;
+
+        context.MaterialReturnNotes.Update(materialReturnNote);
+        context.MaterialBatches.Update(materialBatch);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<List<MaterialStockByWarehouseDto>> GetStockByWarehouse(Guid materialId)
+    {
+        // Get all warehouses
+        var warehouses = await context.Warehouses.ToListAsync();
+        var stockByWarehouse = new List<MaterialStockByWarehouseDto>();
+
+        foreach (var warehouse in warehouses)
+        {
+            var stockResult = await GetMassMaterialStockInWarehouse(materialId, warehouse.Id);
+            if (stockResult.IsSuccess && stockResult.Value > 0)
+            {
+                stockByWarehouse.Add(new MaterialStockByWarehouseDto
+                {
+                    Warehouse = mapper.Map<CollectionItemDto>(warehouse),
+                    TotalQuantity = stockResult.Value
+                });
+            }
+        }
+
+        return stockByWarehouse;
+    }
+
+
+    public async Task<Result<List<DepartmentDto>>> GetDepartmentsWithEnoughStock(Guid materialId, decimal quantity)
+    {
+        var material = await context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
+        if (material is null)
+            return MaterialErrors.NotFound(materialId);
+
+        var warehouseType = material.Kind == MaterialKind.Raw
+            ? WarehouseType.RawMaterialStorage
+            : WarehouseType.PackagedStorage;
+        
+        var departments = await context.Departments
+            .ToListAsync();
+
+        var result = new List<DepartmentDto>();
+        
+        foreach (var department in departments)
+        {
+            // Get all warehouses associated with this department
+            var warehouse = await context.Warehouses.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(dw => dw.DepartmentId == department.Id && dw.Type == warehouseType);
+
+            if (warehouse is null)
+            {
+                continue;
+            }
+            
+            decimal totalStock = 0;
+            
+            var stockResult = await GetMassMaterialStockInWarehouse(materialId, warehouse.Id);
+            if (stockResult.IsSuccess)
+            {
+                totalStock = stockResult.Value;
+            }
+            
+            if (totalStock >= quantity)
+            {
+                result.Add(mapper.Map<DepartmentDto>(department));
+            }
+        }
+
+        return result;
+    }
+
+    
+    public async Task<List<MaterialStockByDepartmentDto>> GetStockByDepartment(Guid materialId)
+    {
+        // Get all departments
+        var departments = await context.Departments.ToListAsync();
+        var stockByDepartment = new List<MaterialStockByDepartmentDto>();
+
+        foreach (var department in departments)
+        {
+            // Get all warehouses associated with this department
+            var warehouseIds = await context.Warehouses
+                .Where(dw => dw.DepartmentId == department.Id)
+                .Select(dw => dw.Id)
+                .ToListAsync();
+
+            decimal totalStock = 0;
+
+            foreach (var warehouseId in warehouseIds)
+            {
+                var stockResult = await GetMassMaterialStockInWarehouse(materialId, warehouseId);
+                if (stockResult.IsSuccess)
+                {
+                    totalStock += stockResult.Value;
+                }
+            }
+
+            if (totalStock > 0)
+            {
+                stockByDepartment.Add(new MaterialStockByDepartmentDto
+                {
+                    Department = mapper.Map<CollectionItemDto>(department),
+                    TotalQuantity = totalStock
+                });
+            }
+        }
+
+        return stockByDepartment;
+    }
+    
+    public async Task<Result<decimal>> GetMaterialStockInWarehouse(Guid materialId, Guid warehouseId)
+    {
+        // Sum of quantities moved to this location (incoming batches)
+        var batchesInLocation = await context.MassMaterialBatchMovements
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.ToWarehouse)
+            .Where(m => m.Batch.MaterialId == materialId
+                        && m.ToWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of quantities moved out of this location (outgoing batches)
+        var batchesMovedOut = await context.MassMaterialBatchMovements
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.FromWarehouse)
+            .Where(m => m.Batch.MaterialId == materialId
+                        && m.FromWarehouse != null && m.FromWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of the consumed quantities at this location for the given material
+        var batchesConsumedAtLocation = await context.MaterialBatchEvents
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.ConsumptionWarehouse)
+            .Where(e => e.Batch.MaterialId == materialId
+                        && e.ConsumptionWarehouse != null 
+                        && e.ConsumptionWarehouseId == warehouseId
+                        && e.Type == EventType.Consumed)
+            .SumAsync(e => e.Quantity);
+        
+        var batchReservedQuantities = await context.MaterialBatchReservedQuantities
+            .SumAsync(e => e.Quantity);
+
+        // Calculate the total available quantity for the material in this location
+        var totalQuantityInLocation = batchesInLocation - batchesMovedOut - batchesConsumedAtLocation - batchReservedQuantities;
+
+        return Math.Max(totalQuantityInLocation, 0);
+    }
+    
+    /*public async Task<Result<decimal>> GetMaterialStockInWarehouseByBatch(Guid batchId, Guid warehouseId)
+    {
+        // Sum of quantities moved to this location (incoming batches)
+        var batchesInLocation = await context.MassMaterialBatchMovements
+            .Include(m => m.Batch)
+            .Include(m => m.ToWarehouse)
+            .Where(m => m.BatchId == batchId
+                        && m.ToWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of quantities moved out of this location (outgoing batches)
+        var batchesMovedOut = await context.MassMaterialBatchMovements
+            .Include(m => m.Batch)
+            .Include(m => m.FromWarehouse)
+            .Where(m => m.BatchId == batchId
+                        && m.FromWarehouse != null && m.FromWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of the consumed quantities at this location for the given material
+        var batchesConsumedAtLocation = await context.MaterialBatchEvents
+            .Include(m => m.Batch)
+            .Include(m => m.ConsumptionWarehouse)
+            .Where(e => e.BatchId == batchId
+                        && e.ConsumptionWarehouse != null 
+                        && e.ConsumptionWarehouseId == warehouseId
+                        && e.Type == EventType.Consumed)
+            .SumAsync(e => e.Quantity);
+
+        // Calculate the total available quantity for the material in this location
+        var totalQuantityInLocation = batchesInLocation - batchesMovedOut - batchesConsumedAtLocation;
+
+        return totalQuantityInLocation;
+    }*/
+    
+    public async Task<Result<decimal>> GetMaterialStockInWarehouseByBatch(Guid batchId, Guid warehouseId)
+    {
+        var totalQuantityInWarehouse = await context.ShelfMaterialBatches
+            .AsSplitQuery()
+            .Include(smb => smb.WarehouseLocationShelf)
+            .ThenInclude(shelf => shelf.WarehouseLocationRack)
+            .ThenInclude(rack => rack.WarehouseLocation)
+            .Where(smb => smb.MaterialBatchId == batchId 
+                          && smb.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouseId)
+            .SumAsync(smb => smb.Quantity);
+
+        return totalQuantityInWarehouse;
+    }
+    
+    public async Task<Result<decimal>> GetProductStockInWarehouseByBatch(Guid batchId, Guid warehouseId)
+    {
+        // Sum of quantities moved to this location (incoming batches)
+        var batchesInLocation = await context.FinishedProductBatchMovements
+            .Include(m => m.Batch)
+            .Include(m => m.ToWarehouse)
+            .Where(m => m.BatchId == batchId
+                        && m.ToWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of quantities moved out of this location (outgoing batches)
+        var batchesMovedOut = await context.FinishedProductBatchMovements
+            .Include(m => m.Batch)
+            .Include(m => m.FromWarehouse)
+            .Where(m => m.BatchId == batchId
+                        && m.FromWarehouse != null && m.FromWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of the consumed quantities at this location for the given material
+        // var batchesConsumedAtLocation = await context.FinishedProductBatchEvents
+        //     .Include(m => m.Batch)
+        //     .Include(m => m.ConsumptionWarehouse)
+        //     .Where(e => e.BatchId == batchId
+        //                 && e.ConsumptionWarehouse != null 
+        //                 && e.ConsumptionWarehouseId == warehouseId
+        //                 && e.Type == EventType.Consumed)
+        //     .SumAsync(e => e.Quantity);
+
+        // Calculate the total available quantity for the material in this location
+        var totalQuantityInLocation = batchesInLocation - batchesMovedOut;// - batchesConsumedAtLocation;
+
+        return totalQuantityInLocation;
+    }
+    public async Task<Result<decimal>> GetMassMaterialStockInWarehouse(Guid materialId, Guid warehouseId)
+    {
+        var batchesInLocation = await context.MassMaterialBatchMovements
+            .IgnoreQueryFilters()
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.ToWarehouse)
+            .Where(m => m.Batch.Status == BatchStatus.Available &&
+                        m.Batch.MaterialId == materialId &&
+                        m.ToWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+
+        var batchesMovedOut = await context.MassMaterialBatchMovements
+            .IgnoreQueryFilters()
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.FromWarehouse)
+            .Where(m => m.Batch.Status == BatchStatus.Available &&
+                        m.Batch.MaterialId == materialId &&
+                        m.FromWarehouse != null && m.FromWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+
+        var batchesConsumedAtLocation = await context.MaterialBatchEvents
+            .IgnoreQueryFilters()
+            .AsSplitQuery()
+            .Include(m => m.Batch)
+            .Include(m => m.ConsumptionWarehouse)
+            .Where(e => e.Batch.Status == BatchStatus.Available &&
+                        e.Batch.MaterialId == materialId &&
+                        e.ConsumptionWarehouse != null &&
+                        e.ConsumptionWarehouseId == warehouseId &&
+                        e.Type == EventType.Consumed)
+            .SumAsync(e => e.Quantity);
+        
+        var batchReservedQuantities = await context.MaterialBatchReservedQuantities
+            .AsSplitQuery()
+            .Include(m => m.MaterialBatch)
+            .Where(m => m.MaterialBatch.MaterialId == materialId/* && m.WarehouseId == warehouseId*/)
+            .SumAsync(e => e.Quantity);
+
+        var totalQuantityInLocation = batchesInLocation - batchesMovedOut - batchesConsumedAtLocation - batchReservedQuantities;
+
+        return Math.Max(totalQuantityInLocation, 0);
+    }
+    
+    public async Task<Result<decimal>> GetShelfMaterialStockInWarehouse(Guid materialId, Guid warehouseId)
+    {
+        // Sum of all quantities for shelves in the given warehouse for the given material
+        var totalQuantity = await context.ShelfMaterialBatches
+            .AsSplitQuery()
+            .Include(s => s.MaterialBatch)
+            .Include(s => s.WarehouseLocationShelf)
+            .ThenInclude(wls => wls.WarehouseLocationRack)
+            .ThenInclude(w => w.WarehouseLocation)
+            .ThenInclude(wl => wl.Warehouse)
+            .Where(s => s.MaterialBatch.MaterialId == materialId &&
+                        s.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouseId)
+            .SumAsync(s => s.Quantity);
+
+        return Math.Max(totalQuantity, 0);
+    }
+
+    
+    public async Task<Result<decimal>> GetFrozenMaterialStockInWarehouse(Guid materialId, Guid warehouseId)
+    {
+        // Sum of quantities moved to this location (incoming batches)
+        var batchesInLocation = await context.MassMaterialBatchMovements
+            .IgnoreQueryFilters()
+            .Include(m => m.Batch)
+            .Include(m => m.ToWarehouse)
+            .Where(m => m.Batch.Status==BatchStatus.Frozen && m.Batch.MaterialId == materialId
+                                                           && m.ToWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of quantities moved out of this location (outgoing batches)
+        var batchesMovedOut = await context.MassMaterialBatchMovements
+            .IgnoreQueryFilters()
+            .Include(m => m.Batch)
+            .Include(m => m.FromWarehouse)
+            .Where(m =>  m.Batch.Status==BatchStatus.Frozen && m.Batch.MaterialId == materialId
+                                                            && m.FromWarehouse != null && m.FromWarehouseId == warehouseId)
+            .SumAsync(m => m.Quantity);
+    
+        // Sum of the consumed quantities at this location for the given material
+        var batchesConsumedAtLocation = await context.MaterialBatchEvents
+            .IgnoreQueryFilters()
+            .Include(m => m.Batch)
+            .Include(m => m.ConsumptionWarehouse)
+            .Where(e =>  e.Batch.Status==BatchStatus.Frozen && e.Batch.MaterialId == materialId
+                                          && e.ConsumptionWarehouse != null 
+                                          && e.ConsumptionWarehouseId == warehouseId
+                                          && e.Type == EventType.Consumed)
+            .SumAsync(e => e.Quantity);
+
+        // Calculate the total available quantity for the material in this location
+        var totalQuantityInLocation = batchesInLocation - batchesMovedOut - batchesConsumedAtLocation;
+
+        return totalQuantityInLocation;
+    }
+    
+    
+    public async Task<Result<List<MaterialBatchDto>>> GetFrozenMaterialBatchesInWarehouse(Guid materialId, Guid warehouseId)
+    {
+        var frozenBatches = await context.MaterialBatches
+            .IgnoreQueryFilters()
+            .Include(b => b.Material)
+            .Include(b => b.UoM)
+            .Where(b => b.Status==BatchStatus.Frozen && b.MaterialId == materialId &&
+                        context.MassMaterialBatchMovements.Any(m => m.BatchId == b.Id && m.ToWarehouseId == warehouseId) &&
+                        !context.MassMaterialBatchMovements.Any(m => m.BatchId == b.Id && m.FromWarehouseId == warehouseId))
+            .ToListAsync();
+
+        return mapper.Map<List<MaterialBatchDto>>(frozenBatches);
+    }
+    
+    
+    public async Task<Result<List<BatchToSupply>>> GetFrozenBatchesForRequisitionItem(Guid materialId, Guid warehouseId, decimal requestedQuantity)
+    {
+        var result = new List<BatchToSupply>();
+        var remainingQuantityToFulfill = requestedQuantity;
+
+        // Fetch frozen batches in FIFO order
+        var frozenBatches = await context.MaterialBatches
+            .Include(b => b.Material)
+            .Include(b => b.UoM)
+            .Where(b => b.Status == BatchStatus.Frozen &&
+                        b.MaterialId == materialId &&
+                        context.MassMaterialBatchMovements.Any(m => m.BatchId == b.Id && m.ToWarehouseId == warehouseId) &&
+                        !context.MassMaterialBatchMovements.Any(m => m.BatchId == b.Id && m.FromWarehouseId == warehouseId))
+            .OrderBy(b => b.ExpiryDate) // FIFO (First-In, First-Out)
+            .ToListAsync();
+
+        foreach (var batch in frozenBatches)
+        {
+            if (remainingQuantityToFulfill <= 0)
+                break; // Stop once the required quantity is fulfilled
+
+            // Get the available quantity in the warehouse for this batch
+            var availableQuantityResult = await GetMaterialStockInWarehouseByBatch(batch.Id, warehouseId);
+            if (availableQuantityResult.IsFailure)
+            {
+                continue;
+            }
+
+            var availableQuantity = availableQuantityResult.Value;
+            if (availableQuantity <= 0)
+                continue; // Skip batches with no stock
+
+            // Determine how much can be taken from this batch
+            var quantityToTake = Math.Min(availableQuantity, remainingQuantityToFulfill);
+
+            // Add batch to the result list
+            var batchDto = mapper.Map<MaterialBatchListDto>(batch);
+            result.Add(new BatchToSupply
+            {
+                Batch = batchDto,
+                QuantityToTake = quantityToTake
+            });
+
+            remainingQuantityToFulfill -= quantityToTake; // Reduce the required quantity
+        }
+
+        if (remainingQuantityToFulfill > 0)
+        {
+            return Error.Failure("Batch.Failure", $"Not enough frozen stock available to supply {requestedQuantity}. Short by {remainingQuantityToFulfill}.");
+        }
+
+        return result;
+    }
+    
+
+   public Result<List<BatchLocation>> BatchesNeededToBeConsumed(Guid materialId, Guid warehouseId, decimal quantity)
+    {
+        var result = new List<BatchLocation>();
+        var remainingQuantityToFulfill = quantity;
+
+        // Fetch batches sorted by expiry date (FIFO order)
+        var batches =  context.MaterialBatches
+            .Where(b => b.MaterialId == materialId &&
+                        b.MassMovements.Any(m => m.ToWarehouseId == warehouseId)) // Ensure the batch is in the warehouse
+            .OrderBy(b => b.ExpiryDate) // FIFO
+            .Include(b => b.MassMovements)
+            .ThenInclude(m => m.ToWarehouse)
+            .Include(b => b.MassMovements)
+            .ThenInclude(m => m.FromWarehouse)
+            .AsSplitQuery()
+            .ToList();
+
+        foreach (var batch in batches)
+        {
+            if (remainingQuantityToFulfill <= 0)
+                break; // Stop once the required quantity is fulfilled
+
+            var currentLocations = GetCurrentLocations(batch);
+            foreach (var currentLocation in currentLocations)
+            {
+                if (currentLocation.Location.Id != warehouseId) 
+                    continue; // Ensure we're looking at the correct warehouse
+
+                if (remainingQuantityToFulfill <= 0)
+                    break; // Stop if we've met the required quantity
+
+                if (currentLocation.QuantityAtLocation <= 0)
+                    continue; // Skip batches with no remaining stock
+
+                // Determine how much could potentially be taken from this batch
+                var quantityToConsider = Math.Min(currentLocation.QuantityAtLocation, remainingQuantityToFulfill);
+
+                // Add batch to the result list
+                result.Add(new BatchLocation
+                {
+                    ConsumptionLocation = mapper.Map<WarehouseDto>(currentLocation.Location),
+                    Batch = mapper.Map<MaterialBatchDto>(batch),
+                    QuantityToUse = quantityToConsider
+                });
+
+                remainingQuantityToFulfill -= quantityToConsider; // Reduce the required quantity
+            }
+        }
+
+        if (remainingQuantityToFulfill > 0)
+        {
+            return Error.Failure("Batch.Failure",$"Not enough stock available to fulfill {quantity}. Short by {remainingQuantityToFulfill}.");
+        }
+
+        return result;
+    }
+   
+    public async Task<Result<List<BatchToSupply>>> BatchesToSupplyForGivenQuantity(Guid materialId, Guid warehouseId, decimal quantity)
+    {
+        var result = new List<BatchToSupply>();
+        var remainingQuantityToFulfill = quantity;
+
+        // Fetch batches in the given warehouse, sorted by return date (if any) and expiry (FIFO)
+        var batches = await context.MaterialBatches
+            .AsSplitQuery()
+            .Include(b => b.UoM)
+            .Include(b => b.ShelfMaterialBatches)
+                .ThenInclude(smb => smb.WarehouseLocationShelf)
+                .ThenInclude(shelf => shelf.WarehouseLocationRack)
+                .ThenInclude(rack => rack.WarehouseLocation)
+            .Where(b => b.MaterialId == materialId &&
+                        b.ShelfMaterialBatches.Any(smb => smb.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouseId))
+            .OrderBy(b => b.ReturnDate == null)   // false (not null) first, true (null) last
+            .ThenBy(b => b.ReturnDate)            // earliest non-null return dates first
+            .ThenBy(b => b.ExpiryDate)
+            .ToListAsync();
+
+        foreach (var batch in batches)
+        {
+            if (remainingQuantityToFulfill <= 0)
+                break; // Stop if we've met the required quantity
+
+            // Look at the shelf-level quantities
+            var shelfBatches = batch.ShelfMaterialBatches
+                .Where(smb => smb.WarehouseLocationShelf.WarehouseLocationRack.WarehouseLocation.WarehouseId == warehouseId)
+                .OrderBy(smb => batch.ReturnDate == null)   // returned batches first
+                .ThenBy(smb => batch.ReturnDate)            // earliest return date first
+                .ThenBy(smb => batch.ExpiryDate)            // then by expiry
+                .ToList();
+
+
+            foreach (var shelfBatch in shelfBatches)
+            {
+                if (remainingQuantityToFulfill <= 0)
+                    break;
+
+                if (shelfBatch.Quantity <= 0)
+                    continue;
+
+                var quantityToTake = Math.Min(shelfBatch.Quantity, remainingQuantityToFulfill);
+
+                var batchDto = mapper.Map<MaterialBatchListDto>(batch);
+                result.Add(new BatchToSupply
+                {
+                    Batch = batchDto,
+                    QuantityToTake = quantityToTake,
+                    WarehouseLocationShelfId = shelfBatch.WarehouseLocationShelfId  // shelf origin
+                });
+
+                remainingQuantityToFulfill -= quantityToTake;
+            }
+        }
+
+        if (remainingQuantityToFulfill > 0)
+        {
+            return Error.Failure("Batch.Failure", $"Not enough stock available to supply {quantity}. Short by {remainingQuantityToFulfill}.");
+        }
+
+        return result;
+    }
+
+    
+    public async Task<Result> ConsumeMaterialAtLocation(Guid batchId, Guid locationId, decimal quantity, Guid userId)
+    {
+        var materialBatchEvent = new MaterialBatchEvent
+        {
+            BatchId = batchId,
+            Quantity = quantity,
+            UserId = userId,
+            Type = EventType.Consumed,
+            ConsumptionWarehouseId = locationId,
+            ConsumedAt = DateTime.UtcNow 
+        };
+
+        // Optionally update the batch's consumed quantity
+        var materialBatch = await context.MaterialBatches
+            .FirstOrDefaultAsync(b => b.Id == batchId);
+        
+        if (materialBatch == null)
+            return Error.Failure("Material.Batch", "Material batch not found.");
+
+        materialBatch.ConsumedQuantity += quantity;
+        context.MaterialBatches.Update(materialBatch);
+
+        // Add the event to the context
+        await context.MaterialBatchEvents.AddAsync(materialBatchEvent);
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> FreezeMaterialBatchAsync(Guid batchId)
+    {
+        var materialBatch = await context.MaterialBatches
+            .FirstOrDefaultAsync(b => b.Id == batchId);
+
+        if (materialBatch == null)
+            return Error.Failure("Material.Batch", "Material batch not found.");
+
+        materialBatch.Status = BatchStatus.Frozen;
+        context.MaterialBatches.Update(materialBatch);
+    
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+
+    public async Task<Result> ReserveQuantityFromBatchForProduction(
+        Guid batchId,
+        Guid warehouseId,
+        Guid productionScheduleId,
+        Guid productId,
+        decimal quantity,
+        Guid? uoMId,
+        Guid? warehouseLocationShelfId)
+    {
+        // 1️⃣ Load the shelf batch if shelf is provided
+        if (warehouseLocationShelfId.HasValue)
+        {
+            var shelfBatch = await context.ShelfMaterialBatches
+                .FirstOrDefaultAsync(smb => smb.MaterialBatchId == batchId 
+                                            && smb.WarehouseLocationShelfId == warehouseLocationShelfId.Value);
+
+            if (shelfBatch == null)
+                return Error.NotFound("ShelfMaterialBatch", "No shelf allocation found for this batch.");
+
+            if (shelfBatch.Quantity < quantity)
+                return Error.Validation("ShelfMaterialBatch", "Not enough stock on the shelf to reserve.");
+        
+            // Deduct from shelf stock
+            shelfBatch.Quantity -= quantity;
+            context.ShelfMaterialBatches.Update(shelfBatch);
+        }
+
+        // 2️⃣ Create the reservation entry
+        var reservation = new MaterialBatchReservedQuantity
+        {
+            MaterialBatchId = batchId,
+            WarehouseId = warehouseId,
+            ProductionScheduleId = productionScheduleId,
+            ProductId = productId,
+            Quantity = quantity,
+            UoMId = uoMId,
+            WarehouseLocationShelfId = warehouseLocationShelfId
+        };
+
+        await context.MaterialBatchReservedQuantities.AddAsync(reservation);
+
+        // 3️⃣ Save changes
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+
+    public async Task<List<MaterialBatchReservedQuantityDto>> GetReservedBatchesAndQuantityForProductionWarehouse(Guid materialId, Guid warehouseId, Guid productionScheduleId, Guid productId)
+    {
+        return 
+            mapper.Map<List<MaterialBatchReservedQuantityDto>>(await context.MaterialBatchReservedQuantities
+                .AsSplitQuery()
+                .Include(r => r.MaterialBatch)
+                .ThenInclude(b => b.Material)
+                .Include(b => b.WarehouseLocationShelf)
+                .Where(r => r.MaterialBatch.MaterialId == materialId && 
+                            r.WarehouseId == warehouseId && r.ProductionScheduleId == productionScheduleId && r.ProductId == productId)
+                .ToListAsync());
+    }
+
+    
+    public async Task<Result> ConsumeMaterialAtLocation(Material material, Guid locationId, decimal quantity, Guid userId)
+    {
+        var materialBatchEvents = new List<MaterialBatchEvent>();
+        var remainingQuantityToConsume = quantity;
+
+        foreach (var batch in material.Batches.OrderBy(b => b.ExpiryDate))
+        {
+            if (remainingQuantityToConsume <= 0)
+                break; // Stop if we've consumed all the required quantity
+
+            if (batch.RemainingQuantity <= 0)
+                continue; // Skip batches with no remaining stock
+
+            // Consume the minimum of what's available in the batch or the remaining needed quantity
+            var quantityToConsumeFromThisBatch = Math.Min(batch.RemainingQuantity, remainingQuantityToConsume);
+
+            // Create a batch event for this consumption
+            var materialBatchEvent = new MaterialBatchEvent
+            {
+                BatchId = batch.Id,
+                Quantity = quantityToConsumeFromThisBatch,
+                UserId = userId,
+                Type = EventType.Consumed,
+                ConsumptionWarehouseId = locationId,
+                ConsumedAt = DateTime.UtcNow
+            };
+
+            // Update batch quantities
+            batch.ConsumedQuantity += quantityToConsumeFromThisBatch;
+            remainingQuantityToConsume -= quantityToConsumeFromThisBatch;
+
+            materialBatchEvents.Add(materialBatchEvent);
+            context.MaterialBatches.Update(batch);
+        }
+
+        if (remainingQuantityToConsume > 0)
+        {
+            return Error.Failure("Batch.Consume", $"Not enough stock available to consume the requested quantity. Remaining: {remainingQuantityToConsume}");
+        }
+
+        // Add all batch events to the context
+        await context.MaterialBatchEvents.AddRangeAsync(materialBatchEvents);
+
+        // Save changes to the database
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+
+    
+    public async Task<Result<List<WarehouseStockDto>>> GetMaterialStockAcrossWarehouses(Guid materialId)
+    {
+        // Get all movements for this material
+        var batchMovements = await context.MassMaterialBatchMovements
+            .IgnoreQueryFilters()
+            .Where(m => m.Batch.MaterialId == materialId)
+            .Include(m => m.ToWarehouse)
+            .Include(m => m.FromWarehouse)
+            .ToListAsync();
+
+        // All unique warehouses
+        var warehouseIds = batchMovements
+            .SelectMany(m => new[] { m.ToWarehouseId, m.FromWarehouseId })
+            .Where(id => id.HasValue)
+            .Distinct()
+            .ToList();
+
+        var warehouseStockList = new List<WarehouseStockDto>();
+
+        foreach (var warehouseId in warehouseIds.Where(id => id.HasValue))
+        {
+            var warehouse = await context.Warehouses
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(w => w.Id == warehouseId.Value);
+
+            if (warehouse == null) continue;
+
+            // 1️⃣ Get raw stock in warehouse
+            var stockResult = await GetShelfMaterialStockInWarehouse(materialId, warehouseId.Value);
+            if (!stockResult.IsSuccess) continue;
+            var grossStock = stockResult.Value;
+
+            // 2️⃣ Add reserved if this is a production warehouse
+            var reservedQty = await context.MaterialBatchReservedQuantities
+                .Where(r => r.WarehouseId == warehouseId.Value && r.MaterialBatch.MaterialId == materialId)
+                .SumAsync(r => r.Quantity);
+
+            var finalStock = grossStock;
+
+            if (warehouse.Type == WarehouseType.Production)
+            {
+                // Production stock = gross stock + reserved (because reservations are physically there)
+                finalStock += reservedQty;
+            }
+            else
+            {
+                // Other warehouses = gross stock - reserved (because those materials left the shelf)
+                finalStock -= reservedQty;
+            }
+
+            warehouseStockList.Add(new WarehouseStockDto
+            {
+                Warehouse = mapper.Map<WarehouseDto>(warehouse),
+                StockQuantity = finalStock
+            });
+        }
+
+        return Result.Success(warehouseStockList);
+    }
+    
+    
+    public async Task<Result> ImportMaterialsFromExcel(IFormFile file, MaterialKind kind)
+    {
+        if (file == null || file.Length == 0)
+            return UploadErrors.EmptyFile;
+
+        var materials = new List<Material>();
+
+        using var stream = new MemoryStream();
+        await file.CopyToAsync(stream);
+        stream.Position = 0;
+
+        ExcelPackage.License.SetNonCommercialPersonal("Oryx");
+        using var package = new ExcelPackage(stream);
+        var worksheet = package.Workbook.Worksheets.FirstOrDefault();
+        if (worksheet == null)
+            return UploadErrors.WorksheetNotFound;
+
+        // Read headers
+        var headers = new Dictionary<string, int>();
+        for (var col = 1; col <= worksheet.Dimension.End.Column; col++)
+        {
+            headers[worksheet.Cells[1, col].Text.Trim()] = col;
+        }
+
+        // Validate required headers
+        var requiredHeaders = new[] { "Code", "Name", "Category" };
+        foreach (var header in requiredHeaders)
+        {
+            if (!headers.ContainsKey(header))
+                return UploadErrors.MissingRequiredHeader(header);
+        }
+
+        // Read data rows
+        for (var row = 2; row <= worksheet.Dimension.End.Row; row++)
+        {
+            var categoryName = worksheet.Cells[row, headers["Category"]].Text.Trim().ToLower();
+            var category = context.MaterialCategories.FirstOrDefault(m => m.Name != null && m.Name.Trim().ToLower() == categoryName);
+            string pharmacopoeia = null;
+
+            try
+            {
+                pharmacopoeia = worksheet.Cells[row, headers["Pharmacopoeia"]].Text.Trim();
+            }
+            catch (Exception)
+            {
+                //ignore
+            }
+            
+            var material = new Material
+            {
+                Code = worksheet.Cells[row, headers["Code"]].Text.Trim(),
+                Name = worksheet.Cells[row, headers["Name"]].Text.Trim(),
+                Description = "",
+                Pharmacopoeia = pharmacopoeia,
+                MaterialCategoryId = category?.Id,
+                Kind = kind // Replace with your logic for Kind if needed
+            };
+
+            materials.Add(material);
+        }
+
+        materials = materials.DistinctBy(m => m.Code).ToList();
+        await context.Materials.AddRangeAsync(materials); 
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> ImportMaterialsFromExcel(string filePath, MaterialKind kind)
+    {
+        if (!File.Exists(filePath))
+            return UploadErrors.EmptyFile;
+
+        var materials = new List<Material>();
+
+        ExcelPackage.License.SetNonCommercialPersonal("Oryx");
+        using var package = new ExcelPackage(new FileInfo(filePath));
+        var worksheet = package.Workbook.Worksheets.FirstOrDefault();
+
+        if (worksheet == null)
+            return UploadErrors.WorksheetNotFound;
+
+        // Read headers
+        var headers = new Dictionary<string, int>();
+        for (var col = 1; col <= worksheet.Dimension.End.Column; col++)
+        {
+            headers[worksheet.Cells[1, col].Text.Trim()] = col;
+        }
+
+        // Validate required headers
+        var requiredHeaders = new[] { "Code", "Name", "Description", "Pharmacopoeia", "Category", "MinimumStockLevel", "MaximumStockLevel" };
+        foreach (var header in requiredHeaders)
+        {
+            if (!headers.ContainsKey(header))
+                return UploadErrors.MissingRequiredHeader(header);
+        }
+
+        // Read data rows
+        for (var row = 2; row <= worksheet.Dimension.End.Row; row++)
+        {
+            var categoryName = worksheet.Cells[row, headers["Category"]].Text.Trim();
+            var category = await context.MaterialCategories.FirstOrDefaultAsync(m => m.Name.Equals(categoryName, StringComparison.CurrentCultureIgnoreCase));
+
+            if (category == null)
+                return UploadErrors.CategoryNotFound(categoryName);
+
+            var material = new Material
+            {
+                Code = worksheet.Cells[row, headers["Code"]].Text.Trim(),
+                Name = worksheet.Cells[row, headers["Name"]].Text.Trim(),
+                Description = worksheet.Cells[row, headers["Description"]].Text.Trim(),
+                Pharmacopoeia = worksheet.Cells[row, headers["Pharmacopoeia"]].Text.Trim(),
+                MaterialCategoryId = category.Id,
+                //MinimumStockLevel = int.TryParse(worksheet.Cells[row, headers["MinimumStockLevel"]].Text.Trim(), out var minStock) ? minStock : 0,
+                //MaximumStockLevel = int.TryParse(worksheet.Cells[row, headers["MaximumStockLevel"]].Text.Trim(), out var maxStock) ? maxStock : 0,
+                Kind = kind
+            };
+
+            materials.Add(material);
+        }
+
+        await context.Materials.AddRangeAsync(materials);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> UpdateBatchStatus(UpdateBatchStatusRequest request, Guid userId)
+    {
+        if (!Enum.TryParse(typeof(BatchStatus), request.Status, true, out var status))
+        {
+            return Error.Validation("BatchStatus.Invalid", "Invalid batch status.");
+        }
+
+        var materialBatches = await context.MaterialBatches
+            .Where(mb => request.MaterialBatchIds.Contains(mb.Id))
+            .ToListAsync();
+
+        if (materialBatches.Count != request.MaterialBatchIds.Count)
+        {
+            return Error.NotFound("MaterialBatch.NotFound", "One or more material batches not found");
+        }
+
+        foreach (var batch in materialBatches)
+        {
+            batch.Status = (BatchStatus)status;
+            batch.UpdatedAt = DateTime.UtcNow;
+            batch.LastUpdatedById = userId;
+        }
+
+        context.MaterialBatches.UpdateRange(materialBatches);
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+    public async Task<Result> CreateMaterialDepartment(List<CreateMaterialDepartment> materialDepartments, Guid userId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return UserErrors.NotFound(userId);
+
+        if (!user.DepartmentId.HasValue)
+        {
+            return UserErrors.DepartmentNotFound;
+        }
+        
+        if (materialDepartments.Select(m => m.MaterialId).Distinct().Count() != materialDepartments.Count)
+        {
+            return Error.Validation("MaterialDepartment.Validation", "Cant have more than one of the same amterial Id in the list");
+        }
+        
+        var existingMaterialDepartments = await context.MaterialDepartments.Where(m => m.DepartmentId == user.DepartmentId).ToListAsync();
+        if (existingMaterialDepartments.Count != 0)
+        {
+            context.MaterialDepartments.RemoveRange(existingMaterialDepartments);
+        }
+        
+        await context.MaterialDepartments.AddRangeAsync(materialDepartments.Select(m => new MaterialDepartment()
+        {
+            MaterialId = m.MaterialId,
+            DepartmentId = user.DepartmentId.Value,
+            ReOrderLevel = m.ReOrderLevel,
+            MaximumStockLevel = m.MaximumStockLevel,
+            MinimumStockLevel = m.MinimumStockLevel,
+            UoMId = m.UoMId
+        }));
+        
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> RemoveMaterialDepartment(Guid userId, Guid materialId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return UserErrors.NotFound(userId);
+
+        if (!user.DepartmentId.HasValue)
+        {
+            return UserErrors.DepartmentNotFound;
+        }
+
+        var materialDepartment = await context.MaterialDepartments
+            .FirstOrDefaultAsync(m => m.DepartmentId == user.DepartmentId.Value && m.MaterialId == materialId);
+
+        if (materialDepartment == null)
+        {
+            return Error.NotFound("MaterialDepartment.NotFound", "Material not assigned to this department");
+        }
+
+        context.MaterialDepartments.Remove(materialDepartment);
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<MaterialWithWarehouseStockDto>>>> GetMaterialsThatHaveNotBeenLinked(int page, int pageSize, string searchQuery,MaterialKind? kind, Guid userId)
+    {
+        var user = await context.Users
+            .Include(u => u.Department)
+            .FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return UserErrors.NotFound(userId);
+        
+        if (!user.DepartmentId.HasValue)
+        {
+            return UserErrors.DepartmentNotFound;
+        }
+        
+        var linkedMaterialIds = await context.MaterialDepartments
+            .Include(m => m.Material)
+            .Where(m => m.DepartmentId == user.DepartmentId)
+            .Select(m => m.MaterialId)
+            .ToListAsync();
+
+        var unlinkedMaterials = context.Materials
+            .Where(m => !linkedMaterialIds.Contains(m.Id))
+            .AsQueryable();
+
+        if (kind.HasValue)
+        {
+            unlinkedMaterials = unlinkedMaterials.Where(m => m.Kind == kind);
+        }
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            unlinkedMaterials = unlinkedMaterials.WhereSearch(searchQuery, m => m.Name, m => m.Code);
+        }
+
+        var results = await PaginationHelper.GetPaginatedResultAsync(
+            unlinkedMaterials, page, pageSize, mapper.Map<MaterialWithWarehouseStockDto>);
+        foreach (var result in results.Data)
+        {
+            var warehouseType = result.Kind == MaterialKind.Raw
+                ? WarehouseType.RawMaterialStorage
+                : WarehouseType.PackagedStorage;
+            var warehouse = await context.Warehouses.FirstOrDefaultAsync(w =>
+                w.DepartmentId == user.DepartmentId && w.Type == warehouseType);
+            if (warehouse == null) continue;
+            var warehouseStockResult = await GetMassMaterialStockInWarehouse(result.Id, warehouse.Id);
+            if(warehouseStockResult.IsFailure) continue;
+            result.WarehouseStock = warehouseStockResult.Value;
+        }
+
+        return results;
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<MaterialDepartmentWithWarehouseStockDto>>>> GetMaterialDepartments(
+    int page, 
+    int pageSize,
+    string searchQuery, 
+    MaterialKind? kind, 
+    Guid userId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return UserErrors.NotFound(userId);
+
+        var query = context.MaterialDepartments
+            .AsSplitQuery()
+            .Include(m => m.Material)
+            .Include(m => m.UoM)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, q => q.ReOrderLevel.ToString(), q => q.Material.Name);
+        }
+
+        if (!user.DepartmentId.HasValue)
+        {
+            return UserErrors.DepartmentNotFound;
+        }
+
+        if (user.DepartmentId.HasValue)
+        {
+            query = query.Where(m => m.DepartmentId == user.DepartmentId.Value);
+        }
+
+        if (kind.HasValue)
+        {
+            query = query.Where(q => q.Material.Kind == kind);
+        }
+
+        var results = await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialDepartmentWithWarehouseStockDto>
+        );
+
+        results.Data = results.Data.ToList();
+        foreach (var result in results.Data)
+        {
+            var warehouseType = result.Material.Kind == MaterialKind.Raw
+                ? WarehouseType.RawMaterialStorage
+                : WarehouseType.PackagedStorage;
+
+            var warehouse = await context.Warehouses
+                .IgnoreQueryFilters()
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(w => w.DepartmentId == user.DepartmentId && w.Type == warehouseType);
+
+            if (warehouse == null)
+            {
+                return Error.NotFound("Warehouse", "Warehouse not found");
+            }
+
+            var warehouseStockResult = await GetMassMaterialStockInWarehouse(result.Material.Id, warehouse.Id);
+            if (warehouseStockResult.IsFailure) continue;
+
+            result.WarehouseStock = warehouseStockResult.Value;
+
+            result.PendingStockTransferQuantity = await context.StockTransferSources
+                .AsSplitQuery()
+                .Include(s => s.StockTransfer)
+                .Where(s => s.StockTransfer.MaterialId == result.Material.Id &&
+                            s.FromDepartmentId == user.DepartmentId &&
+                            s.Status == StockTransferStatus.InProgress)
+                .SumAsync(s => s.Quantity);
+            
+            result.ReservedQuantity = await context.MaterialBatchReservedQuantities
+                .AsSplitQuery()
+                .Include(m => m.MaterialBatch)
+                .Where(m => m.MaterialBatch.MaterialId == result.Material.Id && m.WarehouseId == warehouse.Id)
+                .SumAsync(e => e.Quantity);
+        }
+
+        return results;
+    }
+
+    public async Task<Result<UnitOfMeasureDto>> GetUnitOfMeasureForMaterialDepartment(Guid materialId, Guid userId)
+    {
+        var user = await context.Users
+            .Include(u => u.Department)
+            .FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return UserErrors.NotFound(userId);
+        
+        if (!user.DepartmentId.HasValue)
+        {
+            return UserErrors.DepartmentNotFound;
+        }
+        
+        return mapper.Map<UnitOfMeasureDto>((await context.MaterialDepartments
+            .Include(materialDepartment => materialDepartment.UoM)
+            .FirstOrDefaultAsync(m => m.MaterialId == materialId && m.DepartmentId == user.DepartmentId.Value)).UoM);
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<HoldingMaterialTransferDto>>>> GetHoldingMaterialTransfers(int page,
+        int pageSize, string searchQuery, bool withProcessed, Guid userId, MaterialKind? kind)
+    {
+        var query = context.HoldingMaterialTransfers
+            .AsSplitQuery()
+            .Include(m => m.Batches)
+                .ThenInclude(b => b.MaterialBatch)
+                    .ThenInclude(m => m.Material)
+            .Include(m => m.Batches)
+                .ThenInclude(b => b.UoM)
+            .Include(m => m.Batches)
+                .ThenInclude(b => b.SourceWarehouse)
+            .Include(m => m.Batches)
+                .ThenInclude(b => b.DestinationWarehouse)
+            .Where(q => q.Batches.Select(b => b.DestinationWarehouse.DepartmentId).Contains(userId))            
+            .AsQueryable();
+        
+        query = withProcessed ? query : query.Where(q => q.Status == HoldingMaterialTransferStatus.Pending);
+        
+        if (kind.HasValue)
+        {
+            query = query.Where(q => q.Batches.Any(b => b.MaterialBatch.Material.Kind == kind));
+        }
+
+        return await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<HoldingMaterialTransferDto>
+        );
+    }
+
+    public async Task<Result> MoveMaterialBatchToWarehouseFromHolding(Guid holdingMaterialId, MoveShelfMaterialBatchRequest request, Guid userId)
+    {
+        var shelfMaterialBatch = await context.ShelfMaterialBatches
+            .FirstOrDefaultAsync(b => b.Id == request.ShelfMaterialBatchId);
+
+        if (shelfMaterialBatch is null)
+        {
+            return MaterialErrors.NotFound(request.ShelfMaterialBatchId);
+        }
+        
+        // Calculate the total quantity to be moved
+        var totalQuantityToMove = request.MovedShelfBatchMaterials.Sum(m => m.Quantity);
+
+        if (totalQuantityToMove > shelfMaterialBatch.Quantity)
+        {
+            return MaterialErrors.InsufficientStock; // Not enough stock in source shelf to move
+        }
+        
+        var holdingMaterial =
+            await context.HoldingMaterialTransfers
+                .AsSplitQuery()
+                .Include(holdingMaterialTransfer => holdingMaterialTransfer.Batches)
+                .ThenInclude(holdingMaterialTransferBatch => holdingMaterialTransferBatch.SourceWarehouse)
+                .Include(holdingMaterialTransfer => holdingMaterialTransfer.Batches)
+                .ThenInclude(holdingMaterialTransferBatch => holdingMaterialTransferBatch.DestinationWarehouse)
+                .ThenInclude(warehouse => warehouse.ArrivalLocation)
+                .Include(holdingMaterialTransfer => holdingMaterialTransfer.Batches)
+                .ThenInclude(holdingMaterialTransferBatch => holdingMaterialTransferBatch.MaterialBatch)
+                .FirstOrDefaultAsync(m => m.Id == holdingMaterialId);
+        
+        if(holdingMaterial is null) return MaterialErrors.NotFound(holdingMaterialId);
+        
+        foreach (var movedBatch in request.MovedShelfBatchMaterials)
+        {
+            var fromWarehouse = holdingMaterial
+                .Batches.FirstOrDefault(b => b.MaterialBatchId == shelfMaterialBatch.MaterialBatchId)?.SourceWarehouse;
+            
+            if (fromWarehouse is null)
+                return Error.Validation("HoldingMaterial.FromWarehouse", "No source warehouse associated with holding material");
+            
+            var toWarehouse = holdingMaterial
+                .Batches.FirstOrDefault(b => b.MaterialBatchId == shelfMaterialBatch.MaterialBatchId)?.DestinationWarehouse;
+            
+            if (toWarehouse is null)
+                return Error.Validation("HoldingMaterial.ToWarehouse", "No destination warehouse associated with holding material");
+            
+            var materialBatch = holdingMaterial
+                .Batches.FirstOrDefault(b => b.MaterialBatchId == shelfMaterialBatch.MaterialBatchId)?.MaterialBatch;
+            
+            if (materialBatch is null)
+                return Error.Validation("HoldingMaterial.MaterialBatch", "No material batch associated with holding material");
+
+
+            var movement = new MassMaterialBatchMovement
+            {
+                BatchId = shelfMaterialBatch.MaterialBatchId,
+                FromWarehouseId = fromWarehouse.Id,
+                ToWarehouseId = toWarehouse.Id,
+                Quantity = movedBatch.Quantity,
+                MovedAt = DateTime.UtcNow,
+                MovedById = userId
+            };
+            
+            await context.MassMaterialBatchMovements.AddAsync(movement);
+            
+            var materialBatchEvent = new MaterialBatchEvent
+            {
+                BatchId = shelfMaterialBatch.MaterialBatchId,
+                Quantity = movedBatch.Quantity,
+                Type = EventType.Moved,  
+                UserId = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await context.MaterialBatchEvents.AddAsync(materialBatchEvent);
+            
+            /*
+            var toBinCardEvent =new BinCardInformation
+            {
+                MaterialBatchId = shelfMaterialBatch.MaterialBatchId,
+                Description = fromWarehouse.Name,
+                WayBill = "N/A",
+                ArNumber = "N/A",
+                QuantityReceived = 0,
+                QuantityIssued = movedBatch.Quantity,
+                BalanceQuantity = (await materialRepository.GetMaterialStockInWarehouse(materialBatch.MaterialId, fromWarehouse.Id)).Value,
+                UoMId = holdingMaterial.Batches.FirstOrDefault(b => b.MaterialBatchId == shelfMaterialBatch.MaterialBatchId)?.UoMId,
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = userId
+            };
+
+            await context.BinCardInformation.AddAsync(toBinCardEvent);
+
+            var fromBinCardEvent =new BinCardInformation
+            {
+                MaterialBatchId = shelfMaterialBatch.MaterialBatchId,
+                Description = toWarehouse.Name,
+                WayBill = "N/A",
+                ArNumber = "N/A",
+                QuantityReceived = movedBatch.Quantity,
+                QuantityIssued = 0,
+                BalanceQuantity = (await materialRepository.GetMaterialStockInWarehouse(materialBatch.MaterialId, toWarehouse.Id)).Value,
+                UoMId = materialBatch.UoMId,
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = userId
+            };
+
+            await context.BinCardInformation.AddAsync(fromBinCardEvent);
+            */
+            
+            materialBatch.StockTransferSourceId = holdingMaterial.StockTransferId;
+            
+            context.MaterialBatches.Update(materialBatch);
+
+            toWarehouse.ArrivalLocation ??= new WarehouseArrivalLocation
+            {
+                WarehouseId = toWarehouse.Id,
+                Name = "Default Arrival Location",
+                FloorName = "Ground Floor",
+                Description = "Automatically created arrival location"
+            };
+
+            await context.WarehouseArrivalLocations.AddAsync(toWarehouse.ArrivalLocation);
+                
+            var newShelfMaterialBatch = new ShelfMaterialBatch
+            {
+                WarehouseLocationShelfId = movedBatch.WarehouseLocationShelfId,
+                MaterialBatchId = shelfMaterialBatch.MaterialBatchId,
+                Quantity = movedBatch.Quantity,
+                UoMId = movedBatch.UomId,
+                Note = movedBatch.Note,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await context.ShelfMaterialBatches.AddAsync(newShelfMaterialBatch);
+
+            shelfMaterialBatch.Quantity -= movedBatch.Quantity;
+
+            if (shelfMaterialBatch.Quantity == 0)
+            {
+                context.ShelfMaterialBatches.Remove(shelfMaterialBatch);
+            }
+            else
+            {
+                context.ShelfMaterialBatches.Update(shelfMaterialBatch);
+            }
+        }
+
+        holdingMaterial.Status = HoldingMaterialTransferStatus.Transferred;
+        context.HoldingMaterialTransfers.Update(holdingMaterial);
+        await context.SaveChangesAsync();
+        return Result.Success();
+    }
+    
+    public async Task<Result> ImportMaterialBatchesFromExcel(IFormFile file, Guid userId)
+    {
+        if (file == null || file.Length == 0)
+            return UploadErrors.EmptyFile;
+
+        var batches = new List<MaterialBatch>();
+
+        using var stream = new MemoryStream();
+        await file.CopyToAsync(stream);
+        stream.Position = 0;
+
+        ExcelPackage.License.SetNonCommercialPersonal("Oryx");
+        using var package = new ExcelPackage(stream);
+        var worksheet = package.Workbook.Worksheets.FirstOrDefault();
+        if (worksheet == null)
+            return UploadErrors.WorksheetNotFound;
+
+        var headers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var col = 1; col <= worksheet.Dimension.End.Column; col++)
+        {
+            var header = worksheet.Cells[1, col].Text.Trim();
+            if (!string.IsNullOrWhiteSpace(header))
+                headers[header] = col;
+        }
+
+        var requiredHeaders = new[]
+        {
+            "Warehouse", "Warehouse Code", "Location", "Rack", "Shelf",
+            "Material Code", "Material Name", "Batch Number", "Waybill", "AR Number",
+            "Manufacturing Date", "Expiry Date", "Quantity", "UOM", "Retest Date"
+        };
+
+        foreach (var header in requiredHeaders)
+        {
+            if (!headers.ContainsKey(header))
+                return UploadErrors.MissingRequiredHeader(header);
+        }
+
+        for (var row = 2; row <= worksheet.Dimension.End.Row; row++)
+        {
+            string GetCell(string h) => worksheet.Cells[row, headers[h]].Text.Trim();
+
+            var materialCode = GetCell("Material Code");
+            var uomName = GetCell("UOM");
+            var warehouseCode = GetCell("Warehouse Code");
+
+            var material = await context.Materials.FirstOrDefaultAsync(m => m.Code == materialCode);
+            if (material is null)
+                return Error.NotFound("Material.NotFound",$"Material with code '{materialCode}' not found (row {row})");
+
+            var uom = await context.UnitOfMeasures.FirstOrDefaultAsync(u => u.Name == uomName);
+            if (uom is null)
+                return Error.NotFound("Uom.NotFound", $"UOM '{uomName}' not found (row {row})");
+            
+            var shelfName = GetCell("Shelf");
+            var rackName = GetCell("Rack");
+            var warehouseLocationName = GetCell("Location");
+
+            var shelf = await context.WarehouseLocationShelves
+                .Include(s => s.WarehouseLocationRack)
+                .ThenInclude(r => r.WarehouseLocation)
+                .ThenInclude(l => l.Warehouse)
+                .FirstOrDefaultAsync(s =>
+                    s.Name == shelfName &&
+                    s.WarehouseLocationRack.Name == rackName &&
+                    s.WarehouseLocationRack.WarehouseLocation.Name == warehouseLocationName &&
+                    s.WarehouseLocationRack.WarehouseLocation.Warehouse.Name == warehouseCode);
+
+            if (shelf is null)
+                return Error.NotFound("Warehouse.Shelf",$"Shelf not found (row {row})");
+
+            var quantity = decimal.TryParse(GetCell("Quantity"), out var qty) ? qty : 0;
+
+            var batch = new MaterialBatch
+            {
+                MaterialId = material.Id,
+                BatchNumber = GetCell("Batch Number"),
+                TotalQuantity = quantity,
+                UoMId = uom.Id,
+                Status = BatchStatus.Received,
+                DateReceived = DateTime.UtcNow,
+                ManufacturingDate = DateTime.TryParse(GetCell("Manufacturing Date"), out var mfg) ? mfg : null,
+                ExpiryDate = DateTime.TryParse(GetCell("Expiry Date"), out var exp) ? exp : null,
+                RetestDate = DateTime.TryParse(GetCell("Retest Date"), out var retest) ? retest : null,
+                CreatedById = userId,
+                QuantityAssigned = 0,
+                QuantityPerContainer = quantity,
+                NumberOfContainers = 1,
+            };
+
+            var movement = new MassMaterialBatchMovement
+            {
+                Id = Guid.NewGuid(),
+                BatchId = batch.Id,
+                ToWarehouseId = shelf.WarehouseLocationRack.WarehouseLocation.WarehouseId,
+                Quantity = quantity,
+                MovedAt = DateTime.UtcNow,
+                MovedById = userId,
+                MovementType = MovementType.ToWarehouse
+            };
+
+            var shelfBatch = new ShelfMaterialBatch
+            {
+                Id = Guid.NewGuid(),
+                MaterialBatchId = batch.Id,
+                WarehouseLocationShelfId = shelf.Id,
+                Quantity = quantity,
+                UoMId = uom.Id,
+                Note = $"Waybill: {GetCell("Waybill")}, AR#: {GetCell("AR Number")}",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            batches.Add(batch);
+            await context.MassMaterialBatchMovements.AddAsync(movement);
+            await context.ShelfMaterialBatches.AddAsync(shelfBatch);
+        }
+
+        await context.MaterialBatches.AddRangeAsync(batches);
+        await context.SaveChangesAsync();
+
+        return Result.Success();
+    }
+
+    public async Task<Result<List<MaterialBatchDto>>> GetExpiredMaterialBatches(MaterialFilter filter)
+    {
+        var query = await context.MaterialBatches
+            .AsSplitQuery()
+            .Include(b => b.MassMovements)
+            .Include(b => b.Material)
+            .Include(b => b.Checklist)
+            .Include(b => b.Grn)
+            .Where(b => b.ExpiryDate <  DateTime.UtcNow)
+            .ToListAsync();
+
+      var batches = mapper.Map<List<MaterialBatchDto>>(query);
+
+      foreach (var batch in batches)
+      {
+          batch.Locations = GetCurrentLocations(batch);
+      }
+
+      if (filter.StartDate.HasValue)
+      {
+          batches = batches.Where(b => b.ExpiryDate >= filter.StartDate.Value).ToList();
+      }
+
+      if (filter.EndDate.HasValue)
+      {
+          batches = batches.Where(b => b.ExpiryDate < filter.EndDate.Value.AddDays(1)).ToList();
+      }
+
+      if (filter.WarehouseIds.Count != 0)
+      {
+
+          batches = batches.Where(b =>
+              b.Locations.Any(l => l.Location?.Id != null && filter.WarehouseIds.Contains(l.Location.Id.Value)))
+              .ToList();
+      }
+
+      return batches;
+    }
+
+    public async Task<Result<List<MaterialDto>>> GetMaterialsNotLinkedToSpec(MaterialKind kind)
+    {
+        
+        var linkedMaterialIds = await context.MaterialSpecifications
+            .Select(ms => ms.MaterialId)
+            .ToListAsync();
+
+        var materials = await context.Materials
+            .Where(m => !linkedMaterialIds.Contains(m.Id) && m.Kind == kind)
+            .ToListAsync();
+
+        return Result.Success(mapper.Map<List<MaterialDto>>(materials));
+        
+    }
+
+    public async Task<Result<Paginateable<IEnumerable<MaterialRejectDto>>>> GetMaterialRejected(int page, int pageSize, string searchQuery, MaterialKind? kind)
+    {
+        var query =  context.MaterialRejects
+            .AsSplitQuery()
+            .Include(m => m.MaterialBatch).ThenInclude(m => m.Material)
+            .Include(m => m.Response)
+            .OrderByDescending(m => m.CreatedAt)
+            .AsQueryable();
+
+        if (kind.HasValue)
+        {
+            query = query.Where(q => q.MaterialBatch.Material.Kind == kind.Value);
+        }
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            query = query.WhereSearch(searchQuery, q => q.MaterialBatch.BatchNumber,
+                q => q.MaterialBatch.Material.Name, q => q.MaterialBatch.Material.Description, q => q.MaterialBatch.Material.Code) ;
+        }
+        
+        return await PaginationHelper.GetPaginatedResultAsync(
+            query,
+            page,
+            pageSize,
+            mapper.Map<MaterialRejectDto>
+        );
+    }
+}
